@@ -125,10 +125,13 @@ Rodar a suíte e o linter:
 
 ```bash
 docker compose exec -T app php artisan test
-docker compose exec -T app ./vendor/bin/pint --test   # sem --test, corrige
+docker compose exec -T app ./vendor/bin/pint --test --diff=main   # só arquivos alterados
 ```
 
-A CI (`.github/workflows/ci.yml`) roda a mesma suíte com Postgres e Redis.
+A CI (`.github/workflows/ci.yml`) roda a mesma suíte com Postgres e Redis. O
+Pint só verifica os arquivos alterados, porque parte do código é anterior a ele
+e ainda não está toda formatada (rodar `pint` na árvore inteira reformataria
+arquivos sem relação com a mudança).
 
 ## Backup do banco
 
