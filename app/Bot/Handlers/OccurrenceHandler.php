@@ -13,6 +13,7 @@ use App\Enums\OccurrenceCategory;
 use App\Models\BotConversation;
 use App\Models\Occurrence;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Category, description, then a summary to confirm before the occurrence
@@ -26,6 +27,9 @@ use Illuminate\Support\Facades\DB;
 class OccurrenceHandler implements StateHandler
 {
     public const DESCRIPTION_PROMPT = 'Agora, descreva o que aconteceu em detalhes:';
+
+    /** Characters of the description repeated in the summary; data keeps it whole. */
+    private const SUMMARY_EXCERPT = 500;
 
     private const CONFIRM_OPTIONS = ['Confirmar', 'Cancelar'];
 
@@ -102,10 +106,17 @@ class OccurrenceHandler implements StateHandler
      */
     private function confirmation(array $data): Transition
     {
-        $category = OccurrenceCategory::from($data['category']);
+        $category = OccurrenceCategory::tryFrom($data['category'] ?? '');
+
+        // Only a conversation saved by an older flow lacks the category.
+        if ($category === null) {
+            return Transition::reply(self::categoryPrompt())->to(BotState::OCCURRENCE_CATEGORY, $data);
+        }
+
+        $description = Str::limit($data['description'], self::SUMMARY_EXCERPT, '…');
 
         return Transition::reply(
-            "*Confira sua ocorrência:*\nAssunto: {$category->label()}\nDescrição: {$data['description']}\n\n"
+            "*Confira sua ocorrência:*\nAssunto: {$category->label()}\nDescrição: {$description}\n\n"
             .Options::render('Está tudo certo?', self::CONFIRM_OPTIONS)
             ."\n\n_Para corrigir a descrição, digite *voltar*._",
         )->to(BotState::OCCURRENCE_CONFIRM, $data);

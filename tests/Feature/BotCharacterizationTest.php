@@ -78,6 +78,27 @@ it('registers an occurrence: category, description, confirmation, protocol', fun
         ->status->toBe('open');
 });
 
+it('cuts a long description in the summary but registers it whole', function () {
+    $long = str_repeat('a', 800);
+    $replies = brunoSays('oi', '1', '5', $long);
+
+    expect($replies[3])->toContain(str_repeat('a', 500).'…')->not->toContain(str_repeat('a', 501));
+
+    brunoSays('1');
+
+    expect(Occurrence::sole()->description)->toBe($long);
+});
+
+it('asks the category again when a conversation lacks it', function () {
+    brunoSays('oi', '1', '5');
+    App\Models\BotConversation::sole()->update(['data' => []]);
+
+    $replies = brunoSays('Água no teto da garagem');
+
+    expect(end($replies))->toContain('Qual é o assunto?')
+        ->and(App\Models\BotConversation::sole()->state)->toBe(App\Bot\BotState::OCCURRENCE_CATEGORY);
+});
+
 it('books a reservation with automatic confirmation', function () {
     $area = CommonArea::factory()->create([
         'condominium_id' => $this->condo->id,

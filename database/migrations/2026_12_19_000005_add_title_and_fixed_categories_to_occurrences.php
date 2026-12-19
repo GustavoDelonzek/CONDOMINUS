@@ -33,6 +33,12 @@ return new class extends Migration
             ->whereNull('ended_at')
             ->where('flow', 'occurrence')
             ->update(['outcome' => 'abandoned', 'ended_at' => now(), 'updated_at' => now()]);
+
+        // Ended conversations keep their last state; one no longer in BotState
+        // would fail to load, so it points to the step that replaced it.
+        DB::table('bot_conversations')
+            ->where('state', 'occurrence_title')
+            ->update(['state' => 'occurrence_category']);
     }
 
     public function down(): void
