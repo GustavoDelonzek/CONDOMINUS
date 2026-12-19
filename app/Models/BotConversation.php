@@ -1,0 +1,179 @@
+<?php
+
+namespace App\Models;
+
+use App\Bot\BotFlow;
+use App\Bot\BotState;
+use App\Bot\ConversationOutcome;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * One attempt at a task in the WhatsApp bot (#43): it starts at the menu
+ * and ends when the flow is completed, cancelled, handed off or left idle
+ * for TIMEOUT_MINUTES. The next message then opens a new conversation.
+ */
+class BotConversation extends Model
+{
+    use HasFactory, HasUuids;
+
+    public const TIMEOUT_MINUTES = 30;
+
+    protected $fillable = [
+        'condominium_id',
+        'user_id',
+        'unit_id',
+        'phone',
+        'state',
+        'data',
+        'flow',
+    ];
+
+    protected $attributes = [
+        'data' => '{}',
+        'message_count' => 0,
+        'invalid_input_count' => 0,
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'state' => BotState::class,
+            'flow' => BotFlow::class,
+            'outcome' => ConversationOutcome::class,
+            'started_at' => 'immutable_datetime',
+            'last_activity_at' => 'immutable_datetime',
+            'expires_at' => 'immutable_datetime',
+            'ended_at' => 'immutable_datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $conversation) {
+            $now = CarbonImmutable::now();
+            $conversation->started_at ??= $now;
+            $conversation->last_activity_at ??= $now;
+            $conversation->expires_at ??= $now->addMinutes(self::TIMEOUT_MINUTES);
+        });
+    }
+
+    /** @param Builder<self> $query */
+    public function scopeOpen(Builder $query): void
+    {
+        $query->whereNull('ended_at');
+    }
+
+    /**
+     * Open and idle past its deadline: closed as abandoned the next time
+     * it is touched, or by the scheduled sweep.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeExpired(Builder $query): void
+    {
+        $query->whereNull('ended_at')->where('expires_at', '<=', CarbonImmutable::now());
+    }
+
+    public function isOpen(): bool
+    {
+        return $this->ended_at === null;
+    }
+
+    public function isExpired(): bool
+    {
+        return $this->isOpen() && $this->expires_at->lte(CarbonImmutable::now());
+    }
+
+    /**
+     * Count a message from the resident and push the deadline forward.
+     */
+    public function touchActivity(bool $invalid = false): void
+    {
+        $now = CarbonImmutable::now();
+        $this->message_count++;
+        if ($invalid) {
+            $this->invalid_input_count++;
+        }
+        $this->last_activity_at = $now;
+        $this->expires_at = $now->addMinutes(self::TIMEOUT_MINUTES);
+    }
+
+    /**
+     * Answers collected so far in the flow. Always a JSON object in the
+     * database, also when empty: json_encode([]) would write an array.
+     */
+    protected function data(): Attribute
+    {
+        return Attribute::make(
+            get: fn (?string $value) => $value === null ? [] : json_decode($value, true),
+            set: fn (?array $value) => $value ? json_encode($value) : '{}',
+        );
+    }
+
+    /**
+     * End the conversation, saving any pending change with it. Returns
+     * false, and reloads the row, when it was already ended elsewhere: a
+     * conversation is closed once, by whoever gets there first.
+     *
+     * An abandoned conversation ends at its deadline, not when it was
+     * noticed, so its duration is not inflated; and only if it is still
+     * idle in the database, so a sweep holding a stale copy cannot close
+     * one the resident has just written to.
+     */
+    public function close(ConversationOutcome $outcome): bool
+    {
+        if (! $this->isOpen()) {
+            return false;
+        }
+
+        $now = CarbonImmutable::now();
+        $abandoned = $outcome === ConversationOutcome::ABANDONED;
+
+        $this->outcome = $outcome;
+        $this->ended_at = $abandoned ? $this->expires_at : $now;
+        $this->updated_at = $now;
+
+        $attributes = $this->getDirty();
+        $query = static::query()->whereKey($this->getKey())->whereNull('ended_at');
+        if ($abandoned) {
+            $attributes['ended_at'] = DB::raw('expires_at');
+            $query->where('expires_at', '<=', $now);
+        }
+
+        if ($query->update($attributes) !== 1) {
+            $this->refresh();
+
+            return false;
+        }
+
+        if ($abandoned) {
+            $this->refresh();
+        } else {
+            $this->syncOriginal();
+        }
+
+        return true;
+    }
+
+    public function condominium(): BelongsTo
+    {
+        return $this->belongsTo(Condominium::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function unit(): BelongsTo
+    {
+        return $this->belongsTo(Unit::class);
+    }
+}
