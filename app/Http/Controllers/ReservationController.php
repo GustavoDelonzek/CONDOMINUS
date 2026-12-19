@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\FilterReservationRequest;
+use App\Http\Requests\StoreReservationRequest;
 use App\Http\Requests\UpdateReservationStatusRequest;
 use App\Http\Resources\ReservationResource;
 use App\Http\Services\ReservationService;
 use App\Models\Reservation;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class ReservationController extends Controller
@@ -22,6 +24,13 @@ class ReservationController extends Controller
         // meta.counts: the tabs, with the other filters applied (#53).
         return ReservationResource::collection($this->reservationService->getAllReservations($filters))
             ->additional(['meta' => ['counts' => $this->reservationService->countsByStatus($filters)]]);
+    }
+
+    public function store(StoreReservationRequest $request): JsonResponse
+    {
+        return ReservationResource::make($this->reservationService->store($request->validated()))
+            ->response()
+            ->setStatusCode(201);
     }
 
     public function updateStatus(UpdateReservationStatusRequest $request, Reservation $reservation): ReservationResource

@@ -3,9 +3,13 @@
 namespace App\Http\Services;
 
 use App\Http\Enums\EnumRoleUser;
+use App\Models\CommonArea;
+use App\Models\Membership;
 use App\Models\Reservation;
+use App\Services\Reservations\ReservationBookingService;
 use App\Support\ListingFilters;
 use App\Support\ProtocolNumber;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -20,6 +24,8 @@ class ReservationService
 
     /** Statuses a reservation can have, in the order of the tabs (#53). */
     public const STATUSES = ['pending', 'confirmed', 'canceled', 'completed', 'denied'];
+
+    public function __construct(private readonly ReservationBookingService $booking) {}
 
     public function getAllReservations(array $filters): LengthAwarePaginator
     {
@@ -77,6 +83,50 @@ class ReservationService
         }
 
         return $query;
+    }
+
+    /**
+     * A reservation made by the syndic in the panel (#31), under the same
+     * rules as the bot (ReservationBookingService). The syndic decides it,
+     * so it is born confirmed. Without user_id, it is recorded for a
+     * resident of the unit, so the resident finds it by protocol; for the
+     * syndic when the unit has none.
+     */
+    public function store(array $data): Reservation
+    {
+        $membership = data_get($data, 'membership');
+
+        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
+            throw new AccessDeniedHttpException('Access denied for this action.');
+        }
+
+        $area = CommonArea::where('condominium_id', $membership->condominium_id)->findOrFail($data['common_area_id']);
+        $timezone = $this->booking->timezone($area);
+
+        $reservation = $this->booking->book(
+            $area,
+            $data['unit_id'],
+            data_get($data, 'user_id') ?? $this->residentOf($membership->condominium_id, $data['unit_id']) ?? $membership->user_id,
+            CarbonImmutable::parse($data['start_time'], $timezone),
+            CarbonImmutable::parse($data['end_time'], $timezone),
+            confirmedBy: $membership->user_id,
+            notes: data_get($data, 'notes'),
+        );
+
+        return $reservation->fresh(['commonArea', 'unit', 'user']);
+    }
+
+    /** The resident of the unit (the landlord when no resident), if any. */
+    private function residentOf(string $condominiumId, string $unitId): ?string
+    {
+        return Membership::query()
+            ->where('condominium_id', $condominiumId)
+            ->where('unit_id', $unitId)
+            ->where('is_active', true)
+            ->whereIn('role', [EnumRoleUser::RESIDENT->value, EnumRoleUser::LANDLORD->value])
+            ->orderByRaw('role = ? desc', [EnumRoleUser::RESIDENT->value])
+            ->orderBy('created_at')
+            ->value('user_id');
     }
 
     public function updateStatus(Reservation $reservation, array $data): Reservation

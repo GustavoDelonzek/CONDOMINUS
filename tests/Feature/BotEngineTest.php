@@ -159,7 +159,7 @@ it('records a reservation refused by the monthly limit', function () {
         'end_time' => CarbonImmutable::parse('2026-12-05 12:00', 'America/Sao_Paulo'),
     ]);
 
-    engineAnaSays('oi', '2', '1', '20/12/2026', '15:00');
+    engineAnaSays('oi', '2', '1', '1', '1');
 
     expect(BotConversation::whereNotNull('ended_at')->sole())
         ->flow->toBe(BotFlow::RESERVATION)

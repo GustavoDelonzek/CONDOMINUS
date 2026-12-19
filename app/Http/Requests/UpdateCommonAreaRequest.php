@@ -26,7 +26,14 @@ class UpdateCommonAreaRequest extends FormRequest
             'booking_rules.max_reservations_per_unit_per_month' => 'sometimes|nullable|integer|min:1',
             'booking_rules.requires_approval' => 'sometimes|nullable|boolean',
             'booking_rules.fee' => 'sometimes|nullable|numeric|min:0',
-            //'photo' => 'sometimes|image|mimes:jpeg,png,jpg,gif,svg',
+            // Fixed periods (#41); none means one, "Dia inteiro", from opens_at to closes_at.
+            // An end not after the start ends the next day.
+            'booking_rules.slots' => 'sometimes|nullable|array|max:8',
+            'booking_rules.slots.*.label' => 'required|string|max:24',
+            'booking_rules.slots.*.start' => 'required|date_format:H:i',
+            'booking_rules.slots.*.end' => 'required|date_format:H:i',
+            'booking_rules.max_advance_days' => 'sometimes|nullable|integer|min:1|max:365',
+            // 'photo' => 'sometimes|image|mimes:jpeg,png,jpg,gif,svg',
         ];
     }
 }

@@ -100,24 +100,28 @@ it('asks the category again when a conversation lacks it', function () {
         ->and(App\Models\BotConversation::sole()->state)->toBe(App\Bot\BotState::OCCURRENCE_CATEGORY);
 });
 
+// #41: the bot offers the free dates and asks to confirm; no typed hour.
 it('books a reservation with automatic confirmation', function () {
     $area = CommonArea::factory()->create([
         'condominium_id' => $this->condo->id,
         'name' => 'Salão de festas',
-        'booking_rules' => ['max_duration_hours' => 4, 'requires_approval' => false],
+        'booking_rules' => ['requires_approval' => false],
     ]);
 
-    $replies = brunoSays('oi', '2', '1', '20/12/2026', '15:00');
+    $replies = brunoSays('oi', '2', '1', '1', '1');
 
+    // Default rules: one whole-day period, 08:00–22:00, 24h in advance.
     expect($replies[1])->toContain('1 - Salão de festas')
-        ->and($replies[2])->toContain('Qual dia')
-        ->and($replies[3])->toContain('horário de início')
-        ->and($replies[4])->toContain('Reserva confirmada!')->toContain('RS-1')->toContain('Salão de festas');
+        ->and($replies[2])->toContain('*Salão de festas* – datas livres:')->toContain('1 - Seg 21/12 (Dia inteiro)')
+        ->and($replies[3])->toContain('Confira sua reserva')->toContain('Data: Seg 21/12/2026')->toContain('Período: Dia inteiro (08:00–22:00)')
+        ->and($replies[4])->toContain('Reserva confirmada!')->toContain('RS-1')->toContain('Salão de festas')->toContain('Status: Confirmada');
 
-    expect(Reservation::sole())
+    $reservation = Reservation::sole();
+    expect($reservation)
         ->common_area_id->toBe($area->id)
         ->status->toBe('confirmed')
-        ->and(Reservation::sole()->end_time->diffInHours(Reservation::sole()->start_time, true))->toEqual(4);
+        ->and($reservation->start_time->equalTo(CarbonImmutable::parse('2026-12-21 08:00', 'America/Sao_Paulo')))->toBeTrue()
+        ->and($reservation->end_time->equalTo(CarbonImmutable::parse('2026-12-21 22:00', 'America/Sao_Paulo')))->toBeTrue();
 });
 
 it('leaves a reservation pending when the area requires approval', function () {
@@ -126,30 +130,60 @@ it('leaves a reservation pending when the area requires approval', function () {
         'booking_rules' => ['requires_approval' => true],
     ]);
 
-    $replies = brunoSays('oi', '2', '1', '20/12/2026', '15:00');
+    $replies = brunoSays('oi', '2', '1', '1', '1');
 
     expect(end($replies) === 'Posso te ajudar com mais alguma coisa? (Sim/Não)')->toBeTrue()
-        ->and($replies[4])->toContain('Aguardando aprovação do síndico')
+        ->and($replies[3])->toContain('precisa da aprovação do síndico')
+        ->and($replies[4])->toContain('Reserva solicitada!')->toContain('Status: Aguardando aprovação')
         ->and(Reservation::sole()->status)->toBe('pending');
 });
 
-it('refuses a time slot that overlaps a confirmed reservation', function () {
+it('offers only periods that no pending or confirmed reservation overlaps', function () {
     $area = CommonArea::factory()->create([
         'condominium_id' => $this->condo->id,
-        'booking_rules' => ['max_duration_hours' => 2, 'requires_approval' => false],
+        'booking_rules' => [
+            'min_advance_hours' => 0,
+            'slots' => [
+                ['label' => 'Tarde', 'start' => '13:00', 'end' => '17:00'],
+                ['label' => 'Noite', 'start' => '18:00', 'end' => '23:00'],
+            ],
+        ],
     ]);
+    $reserve = fn (string $start, string $end, string $status) => Reservation::factory()->create([
+        'condominium_id' => $this->condo->id,
+        'common_area_id' => $area->id,
+        'status' => $status,
+        'start_time' => CarbonImmutable::parse($start, 'America/Sao_Paulo'),
+        'end_time' => CarbonImmutable::parse($end, 'America/Sao_Paulo'),
+    ]);
+    // Wraps the whole evening: the old whereBetween missed it.
+    $reserve('2026-12-19 17:30', '2026-12-19 23:30', 'confirmed');
+    // Pending holds the period too; a denied one does not.
+    $reserve('2026-12-20 12:00', '2026-12-20 23:00', 'pending');
+    $reserve('2026-12-21 13:00', '2026-12-21 17:00', 'denied');
+
+    $replies = brunoSays('oi', '2', '1');
+
+    expect($replies[2])->toContain("1 - Sáb 19/12 (Tarde)\n2 - Seg 21/12 (Tarde, Noite)");
+});
+
+it('offers the free dates again when the period is taken before confirming', function () {
+    $area = CommonArea::factory()->create(['condominium_id' => $this->condo->id, 'booking_rules' => []]);
+
+    brunoSays('oi', '2', '1', '1');
     Reservation::factory()->create([
         'condominium_id' => $this->condo->id,
         'common_area_id' => $area->id,
-        'status' => 'confirmed',
-        'start_time' => CarbonImmutable::parse('2026-12-20 15:00', 'America/Sao_Paulo'),
-        'end_time' => CarbonImmutable::parse('2026-12-20 17:00', 'America/Sao_Paulo'),
+        'status' => 'pending',
+        'start_time' => CarbonImmutable::parse('2026-12-21 08:00', 'America/Sao_Paulo'),
+        'end_time' => CarbonImmutable::parse('2026-12-21 22:00', 'America/Sao_Paulo'),
     ]);
 
-    $replies = brunoSays('oi', '2', '1', '20/12/2026', '16:00');
+    $replies = brunoSays('1');
 
-    expect(end($replies))->toContain('esse horário já está ocupado')
-        ->and(Reservation::count())->toBe(1);
+    expect(end($replies))->toContain('Esse período acabou de ficar indisponível')->toContain('1 - Ter 22/12 (Dia inteiro)')
+        ->and(Reservation::count())->toBe(1)
+        ->and(App\Models\BotConversation::sole()->state)->toBe(App\Bot\BotState::RESERVATION_DATE);
 });
 
 // #12: no promise of a live handoff; the message becomes an occurrence.

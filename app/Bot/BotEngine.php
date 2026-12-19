@@ -280,7 +280,7 @@ class BotEngine
             BotState::MENU => MenuHandler::class,
             BotState::UNIT_CHOICE => UnitChoiceHandler::class,
             BotState::OCCURRENCE_CATEGORY, BotState::OCCURRENCE_DESCRIPTION, BotState::OCCURRENCE_PHOTO, BotState::OCCURRENCE_CONFIRM => OccurrenceHandler::class,
-            BotState::RESERVATION_AREA, BotState::RESERVATION_DATE, BotState::RESERVATION_TIME => ReservationHandler::class,
+            BotState::RESERVATION_AREA, BotState::RESERVATION_DATE, BotState::RESERVATION_TIME, BotState::RESERVATION_CONFIRM => ReservationHandler::class,
             BotState::PROTOCOL_QUERY => ProtocolHandler::class,
             BotState::SYNDIC_MESSAGE, BotState::SYNDIC_CONFIRM => SyndicMessageHandler::class,
             BotState::ANYTHING_ELSE => AnythingElseHandler::class,

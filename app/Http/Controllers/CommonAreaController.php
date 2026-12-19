@@ -2,22 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\CommonAreaAvailabilityRequest;
 use App\Http\Requests\FilterCommonAreaRequest;
 use App\Http\Requests\StoreCommonAreaRequest;
 use App\Http\Requests\UpdateCommonAreaRequest;
 use App\Http\Resources\CommonAreaResource;
 use App\Http\Services\CommonAreaService;
 use App\Models\CommonArea;
-use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class CommonAreaController extends Controller
 {
     public function __construct(
         private readonly CommonAreaService $commonAreaService
-    ) {
-
-    }
+    ) {}
 
     public function index(FilterCommonAreaRequest $request): AnonymousResourceCollection
     {
@@ -50,5 +49,19 @@ class CommonAreaController extends Controller
     public function destroy(CommonArea $commonArea)
     {
         $this->commonAreaService->destroy($commonArea, request()->current_membership);
+    }
+
+    /**
+     * Free periods of the area by day (#41): data[].date, data[].slots[]
+     * with label, start_time and end_time (ISO 8601 with offset).
+     */
+    public function availability(CommonAreaAvailabilityRequest $request, CommonArea $commonArea): JsonResponse
+    {
+        $availability = $this->commonAreaService->availability($commonArea, $request->validated());
+
+        return response()->json([
+            'data' => $availability['days'],
+            'meta' => collect($availability)->except('days')->all(),
+        ]);
     }
 }

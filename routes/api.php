@@ -51,8 +51,10 @@ Route::prefix('v1')->middleware([
             Route::apiResource('units', UnitController::class);
 
             Route::apiResource('common-areas', CommonAreaController::class);
+            Route::get('common-areas/{common_area}/availability', [CommonAreaController::class, 'availability']);
 
             Route::get('reservations', [ReservationController::class, 'index']);
+            Route::post('reservations', [ReservationController::class, 'store']);
             Route::patch('reservations/{reservation}', [ReservationController::class, 'updateStatus']);
 
             Route::get('occurrences', [OccurrenceController::class, 'index']);

@@ -35,6 +35,7 @@ dataset('panel routes', [
     'common areas index' => ['GET', '/api/v1/common-areas'],
     'common areas store' => ['POST', '/api/v1/common-areas'],
     'reservations index' => ['GET', '/api/v1/reservations'],
+    'reservations store' => ['POST', '/api/v1/reservations'],
     'occurrences index' => ['GET', '/api/v1/occurrences'],
     'whatsapp instance show' => ['GET', '/api/v1/whatsapp/instance'],
     'whatsapp instance connect' => ['POST', '/api/v1/whatsapp/instance'],

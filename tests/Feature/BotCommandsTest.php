@@ -206,7 +206,7 @@ describe('options by name (#30)', function () {
         CommonArea::factory()->create(['condominium_id' => $this->condo->id, 'name' => 'Churrasqueira']);
         CommonArea::factory()->create(['condominium_id' => $this->condo->id, 'name' => 'Salão de festas']);
 
-        expect(caioSays('oi', 'reserva', 'salao')[2])->toContain('Qual dia');
+        expect(caioSays('oi', 'reserva', 'salao')[2])->toContain('*Salão de festas* – datas livres');
     });
 
     it('matches numbers, names, aliases and a single partial name', function () {
