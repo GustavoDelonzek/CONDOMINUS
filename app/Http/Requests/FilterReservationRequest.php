@@ -26,6 +26,9 @@ class FilterReservationRequest extends FormRequest
             'date_to' => 'sometimes|nullable|date_format:Y-m-d|after_or_equal:date_from',
             // Protocol ("RS-17", "17") or unit number.
             'search' => 'sometimes|nullable|string|max:100',
+            // By the date of the reservation: latest first (default) or
+            // soonest first, so the pending queue starts with the nearest (#71).
+            'sort' => 'sometimes|nullable|string|in:newest,oldest',
             'per_page' => 'sometimes|integer|min:1|max:100',
         ];
     }

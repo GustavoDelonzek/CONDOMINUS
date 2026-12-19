@@ -40,8 +40,12 @@ class ReservationService
             $query->where('status', $status);
         }
 
-        return $query->orderBy('start_time', 'desc')
-            ->orderBy('number', 'desc')
+        // Latest start first by default, soonest first with sort=oldest (#71).
+        // The number breaks ties for a stable pagination.
+        $direction = data_get($filters, 'sort') === 'oldest' ? 'asc' : 'desc';
+
+        return $query->orderBy('start_time', $direction)
+            ->orderBy('number', $direction)
             ->paginate((int) data_get($filters, 'per_page', 15));
     }
 

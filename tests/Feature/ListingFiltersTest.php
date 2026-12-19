@@ -315,6 +315,32 @@ test('reservation search matches the unit number', function () {
         ->assertJsonPath('data.0.id', $match->id);
 });
 
+test('reservations are ordered by date, latest first unless oldest is asked', function () {
+    $soonest = reservationIn($this->condo, ['start_time' => now()->addDay()->startOfHour()]);
+    $latest = reservationIn($this->condo, ['start_time' => now()->addDays(9)->startOfHour()]);
+    $middle = reservationIn($this->condo, ['start_time' => now()->addDays(5)->startOfHour()]);
+
+    $this->client->getJson('/api/v1/reservations')
+        ->assertOk()
+        ->assertJsonPath('data.*.id', [$latest->id, $middle->id, $soonest->id]);
+
+    $this->client->getJson('/api/v1/reservations?sort=newest')
+        ->assertOk()
+        ->assertJsonPath('data.*.id', [$latest->id, $middle->id, $soonest->id]);
+
+    $this->client->getJson('/api/v1/reservations?status=pending&sort=oldest')
+        ->assertOk()
+        ->assertJsonPath('data.*.id', [$soonest->id, $middle->id, $latest->id]);
+
+    $this->client->getJson('/api/v1/reservations?sort=')
+        ->assertOk()
+        ->assertJsonPath('data.*.id', [$latest->id, $middle->id, $soonest->id]);
+
+    $this->client->getJson('/api/v1/reservations?sort=random')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('sort');
+});
+
 test('reservation counts cover every status, follow other filters and do not leak another condominium', function () {
     $area = CommonArea::factory()->create(['condominium_id' => $this->condo->id]);
 
