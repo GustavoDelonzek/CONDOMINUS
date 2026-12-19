@@ -180,11 +180,16 @@ class BotEngine
     /**
      * Audio, stickers and files are not understood (#34): say so instead of
      * dropping them. A photo is welcome only at the occurrence photo step.
+     * The rest of an album lands on the summary (#11): not an error.
      */
     private function media(BotConversation $conversation, Input $input): ?Transition
     {
         if ($input->isText() || $conversation->state === BotState::OCCURRENCE_PHOTO) {
             return null;
+        }
+
+        if ($input->type === 'image' && $conversation->state === BotState::OCCURRENCE_CONFIRM) {
+            return Transition::reply(Messages::ONE_PHOTO_ONLY);
         }
 
         return Transition::reply(Messages::MEDIA_NOT_UNDERSTOOD)->invalid();

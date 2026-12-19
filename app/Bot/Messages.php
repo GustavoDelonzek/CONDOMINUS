@@ -25,6 +25,8 @@ final class Messages
 
     public const CANCELLED = 'Tudo bem, cancelei. Nada foi registrado.';
 
+    public const ONE_PHOTO_ONLY = "Só consigo guardar 1 foto por ocorrência. Para trocar a foto, digite *voltar*.\nResponda *1* para confirmar ou *2* para cancelar.";
+
     public const MEDIA_NOT_UNDERSTOOD = 'Ainda não entendo áudios, figurinhas, vídeos ou arquivos. Por favor, responda por texto.';
 
     public static function noMembership(string $name): string

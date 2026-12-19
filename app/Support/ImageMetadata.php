@@ -34,6 +34,12 @@ final class ImageMetadata
      * Drops APP1..APP15 segments (EXIF, XMP, IPTC...) and comments,
      * keeping JFIF (APP0), the ICC profile (APP2) and Adobe (APP14).
      * Everything from the start of the scan (SOS) on is image data.
+     *
+     * Known limit: the bytes after the first SOS are copied unread, so an
+     * APPn/COM segment between the scans of a progressive JPEG, or data
+     * after EOI (the video of a "motion photo"), would pass. WhatsApp
+     * re-encodes the photos it sends and EXIF comes before SOS, so the
+     * risk is low; re-encoding would need JPEG in the container's GD.
      */
     private static function jpeg(string $bytes): string
     {

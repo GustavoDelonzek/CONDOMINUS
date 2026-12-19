@@ -158,6 +158,21 @@ describe('bot', function () {
             ->and($this->whatsapp->downloads)->toHaveCount(1);
     });
 
+    it('keeps the first photo of an album and explains, without counting the rest as invalid', function () {
+        $this->whatsapp->withMedia('MSG-1', ImageFixtures::jpeg());
+        fabioSays('oi', '1', 'Vazamento', 'Água no teto');
+        fabioSendsPhoto('MSG-1');
+
+        expect(fabioSendsPhoto('MSG-2'))->toBe(["Só consigo guardar 1 foto por ocorrência. Para trocar a foto, digite *voltar*.\nResponda *1* para confirmar ou *2* para cancelar."])
+            ->and(BotConversation::sole())
+            ->state->toBe(BotState::OCCURRENCE_CONFIRM)
+            ->invalid_input_count->toBe(0);
+
+        fabioSays('1');
+
+        expect(OccurrenceMedia::sole()->provider_message_id)->toBe('MSG-1');
+    });
+
     it('drops the photo on "voltar" and "pular"', function () {
         fabioSays('oi', '1', 'Vazamento', 'Água no teto');
         fabioSendsPhoto('MSG-1');
