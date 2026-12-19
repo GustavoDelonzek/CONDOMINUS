@@ -18,6 +18,8 @@ class UpdateReservationStatusRequest extends FormRequest
     {
         return [
             'status' => 'required|string|in:confirmed,denied,canceled,completed',
+            // Shown to the resident (#16). Required to deny (#42).
+            'reason' => 'required_if:status,denied|nullable|string|max:1000',
         ];
     }
 }

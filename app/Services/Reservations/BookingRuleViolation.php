@@ -4,6 +4,7 @@ namespace App\Services\Reservations;
 
 use Illuminate\Http\JsonResponse;
 use RuntimeException;
+use Throwable;
 
 /**
  * A reservation refused by the rules of its area (#41). The code says
@@ -22,14 +23,20 @@ final class BookingRuleViolation extends RuntimeException
 
     public const ADVANCE_TOO_LONG = 'ADVANCE_TOO_LONG';
 
-    /** Overlaps a pending or confirmed reservation. */
+    /** Overlaps a pending or confirmed reservation, or a block of the area. */
     public const SLOT_TAKEN = 'SLOT_TAKEN';
 
     public const MONTHLY_LIMIT = 'MONTHLY_LIMIT';
 
-    public function __construct(public readonly string $reason, string $message)
+    /** The resident cancels a confirmed reservation too close to its start (#42). */
+    public const CANCEL_TOO_LATE = 'CANCEL_TOO_LATE';
+
+    /** The reservation is not the resident's, or no longer cancelable (#42). */
+    public const NOT_CANCELABLE = 'NOT_CANCELABLE';
+
+    public function __construct(public readonly string $reason, string $message, ?Throwable $previous = null)
     {
-        parent::__construct($message);
+        parent::__construct($message, previous: $previous);
     }
 
     /** 422 in the shape of a validation error, plus the code. */

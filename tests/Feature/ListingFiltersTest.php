@@ -334,6 +334,8 @@ test('reservation counts cover every status, follow other filters and do not lea
             'canceled' => 0,
             'completed' => 0,
             'denied' => 1,
+            'expired' => 0,
+            'blocked' => 0,
         ]);
 
     $this->client->getJson("/api/v1/reservations?common_area_id={$area->id}")

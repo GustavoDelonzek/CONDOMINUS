@@ -52,6 +52,7 @@ Route::prefix('v1')->middleware([
 
             Route::apiResource('common-areas', CommonAreaController::class);
             Route::get('common-areas/{common_area}/availability', [CommonAreaController::class, 'availability']);
+            Route::post('common-areas/{common_area}/blocks', [ReservationController::class, 'block']);
 
             Route::get('reservations', [ReservationController::class, 'index']);
             Route::post('reservations', [ReservationController::class, 'store']);

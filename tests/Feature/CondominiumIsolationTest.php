@@ -53,6 +53,7 @@ function isolationRoutes(): array
         'common areas update (patch)' => ['PATCH', '/api/v1/common-areas/{common_area}', CommonArea::class],
         'common areas destroy' => ['DELETE', '/api/v1/common-areas/{common_area}', CommonArea::class],
         'common area availability' => ['GET', '/api/v1/common-areas/{common_area}/availability', CommonArea::class],
+        'common area blocks store' => ['POST', '/api/v1/common-areas/{common_area}/blocks', CommonArea::class],
         'reservations index' => ['GET', '/api/v1/reservations', null],
         'reservations store' => ['POST', '/api/v1/reservations', null],
         'reservations update status' => ['PATCH', '/api/v1/reservations/{reservation}', Reservation::class],

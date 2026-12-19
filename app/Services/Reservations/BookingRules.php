@@ -25,6 +25,9 @@ final class BookingRules
 
     public const DEFAULT_MAX_ADVANCE_DAYS = 60;
 
+    /** A confirmed reservation can be canceled by the resident until this many hours before it starts (#42). */
+    public const DEFAULT_CANCEL_UNTIL_HOURS = 48;
+
     /**
      * @param  list<array{label: string, start: string, end: string}>  $slots  times as HH:MM, in the condominium's zone
      * @param  ?int  $maxPerUnitPerMonth  null: no limit
@@ -35,6 +38,7 @@ final class BookingRules
         public readonly int $maxAdvanceDays,
         public readonly ?int $maxPerUnitPerMonth,
         public readonly bool $requiresApproval,
+        public readonly int $cancelUntilHours = self::DEFAULT_CANCEL_UNTIL_HOURS,
     ) {}
 
     public static function from(?array $rules): self
@@ -69,6 +73,7 @@ final class BookingRules
             maxAdvanceDays: (int) ($value('max_advance_days') ?? self::DEFAULT_MAX_ADVANCE_DAYS),
             maxPerUnitPerMonth: $perMonth === null ? null : (int) $perMonth,
             requiresApproval: (bool) ($value('requires_approval') ?? false),
+            cancelUntilHours: (int) ($value('cancel_until_hours') ?? self::DEFAULT_CANCEL_UNTIL_HOURS),
         );
     }
 }

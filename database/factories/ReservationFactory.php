@@ -8,6 +8,7 @@ use App\Models\Reservation;
 use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Carbon;
 
 /**
  * @extends Factory<Reservation>
@@ -17,13 +18,20 @@ class ReservationFactory extends Factory
     protected $model = Reservation::class;
 
     /**
+     * Each reservation made by the factory gets its own 2h window, so two
+     * of the same area never overlap by chance: the exclusion constraint
+     * (#10) would refuse the second one if both hold the period.
+     */
+    private static int $sequence = 0;
+
+    /**
      * Common area and unit are created inside the reservation's condominium.
      *
      * @return array<string, mixed>
      */
     public function definition(): array
     {
-        $start = now()->addDays(fake()->numberBetween(2, 30))->setTime(fake()->numberBetween(8, 18), 0);
+        $start = now()->addDays(2)->startOfHour()->addHours(3 * self::$sequence++);
 
         return [
             'condominium_id' => Condominium::factory(),
@@ -35,7 +43,8 @@ class ReservationFactory extends Factory
             ]),
             'user_id' => User::factory(),
             'start_time' => $start,
-            'end_time' => $start->copy()->addHours(2),
+            // Follows a start given by the test: the end must come after it.
+            'end_time' => fn (array $attributes) => Carbon::parse($attributes['start_time'])->addHours(2),
             'status' => 'pending',
             'notes' => null,
         ];

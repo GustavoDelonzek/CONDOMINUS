@@ -33,6 +33,8 @@ class UpdateCommonAreaRequest extends FormRequest
             'booking_rules.slots.*.start' => 'required|date_format:H:i',
             'booking_rules.slots.*.end' => 'required|date_format:H:i',
             'booking_rules.max_advance_days' => 'sometimes|nullable|integer|min:1|max:365',
+            // Hours before the start until which the resident can cancel a confirmed reservation (#42).
+            'booking_rules.cancel_until_hours' => 'sometimes|nullable|integer|min:0|max:720',
             // 'photo' => 'sometimes|image|mimes:jpeg,png,jpg,gif,svg',
         ];
     }

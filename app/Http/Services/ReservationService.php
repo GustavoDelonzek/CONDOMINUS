@@ -2,30 +2,33 @@
 
 namespace App\Http\Services;
 
+use App\Enums\ReservationStatus;
 use App\Http\Enums\EnumRoleUser;
 use App\Models\CommonArea;
 use App\Models\Membership;
 use App\Models\Reservation;
+use App\Models\User;
 use App\Services\Reservations\ReservationBookingService;
+use App\Services\Reservations\ReservationLifecycleService;
 use App\Support\ListingFilters;
 use App\Support\ProtocolNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 class ReservationService
 {
-    private const ALLOWED_TRANSITIONS = [
-        'pending' => ['confirmed', 'denied', 'canceled'],
-        'confirmed' => ['canceled', 'completed'],
-    ];
+    /**
+     * Statuses a reservation can have, in the order of the tabs (#53);
+     * expired and blocked came with the lifecycle (#42).
+     */
+    public const STATUSES = ['pending', 'confirmed', 'canceled', 'completed', 'denied', 'expired', 'blocked'];
 
-    /** Statuses a reservation can have, in the order of the tabs (#53). */
-    public const STATUSES = ['pending', 'confirmed', 'canceled', 'completed', 'denied'];
-
-    public function __construct(private readonly ReservationBookingService $booking) {}
+    public function __construct(
+        private readonly ReservationBookingService $booking,
+        private readonly ReservationLifecycleService $lifecycle,
+    ) {}
 
     public function getAllReservations(array $filters): LengthAwarePaginator
     {
@@ -129,6 +132,11 @@ class ReservationService
             ->value('user_id');
     }
 
+    /**
+     * The syndic decides a reservation in the panel (#42): confirm, deny
+     * (reason required), cancel (reason optional; a block is lifted this
+     * way) or mark it completed. Through ReservationLifecycleService.
+     */
     public function updateStatus(Reservation $reservation, array $data): Reservation
     {
         $membership = data_get($data, 'membership');
@@ -137,16 +145,37 @@ class ReservationService
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
-        $nextStatus = data_get($data, 'status');
-        $allowed = self::ALLOWED_TRANSITIONS[$reservation->status] ?? [];
+        $this->lifecycle->transition(
+            $reservation,
+            ReservationStatus::from(data_get($data, 'status')),
+            User::find($membership->user_id),
+            data_get($data, 'reason'),
+        );
 
-        if (! in_array($nextStatus, $allowed, true)) {
-            throw new UnprocessableEntityHttpException(
-                "Invalid status transition from \"{$reservation->status}\" to \"{$nextStatus}\"."
-            );
+        return $reservation->fresh(['commonArea', 'unit', 'user']);
+    }
+
+    /**
+     * The syndic blocks a common area for a period (#42): maintenance or
+     * an event of the condominium.
+     */
+    public function block(CommonArea $area, array $data): Reservation
+    {
+        $membership = data_get($data, 'membership');
+
+        if ($membership->condominium_id !== $area->condominium_id || $membership->role !== EnumRoleUser::SYNDIC->value) {
+            throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
-        $reservation->update(['status' => $nextStatus]);
+        $timezone = $this->booking->timezone($area);
+
+        $reservation = $this->booking->block(
+            $area,
+            CarbonImmutable::parse($data['start_time'], $timezone),
+            CarbonImmutable::parse($data['end_time'], $timezone),
+            $membership->user_id,
+            data_get($data, 'reason'),
+        );
 
         return $reservation->fresh(['commonArea', 'unit', 'user']);
     }

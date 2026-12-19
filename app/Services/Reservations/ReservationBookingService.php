@@ -2,12 +2,15 @@
 
 namespace App\Services\Reservations;
 
+use App\Enums\ReservationStatus;
 use App\Models\CommonArea;
 use App\Models\Condominium;
 use App\Models\Reservation;
 use App\Models\Unit;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -20,8 +23,14 @@ use InvalidArgumentException;
  */
 class ReservationBookingService
 {
-    /** Statuses that hold a period of the area. */
-    public const ACTIVE_STATUSES = ['pending', 'confirmed'];
+    /**
+     * Statuses that hold a period of the area: ReservationStatus::holding(),
+     * the statuses of the exclusion constraint reservations_no_overlap (#10).
+     */
+    public const ACTIVE_STATUSES = ['pending', 'confirmed', 'blocked'];
+
+    /** Postgres: a row conflicts with another under an exclusion constraint. */
+    private const EXCLUSION_VIOLATION = '23P01';
 
     /** Statuses that count toward the monthly limit of a unit. */
     private const COUNTED_STATUSES = ['pending', 'confirmed', 'completed'];
@@ -49,7 +58,8 @@ class ReservationBookingService
     /**
      * The free periods of the area from $from to $to (local days "Y-m-d",
      * both inclusive), for a reservation made now: inside the advance
-     * window and not overlapping a pending or confirmed reservation. The
+     * window and not overlapping a pending or confirmed reservation or a
+     * block of the area. The
      * monthly limit depends on the unit and is checked when booking.
      *
      * @return array<string, list<Slot>> by day, only days with a free period, in order
@@ -104,9 +114,13 @@ class ReservationBookingService
      * ($confirmedBy) is confirmed; otherwise it waits for approval when
      * the area requires it.
      *
-     * Runs in a transaction holding a lock on the area, so two bookings of
-     * the same area take turns between the checks and the insert (#10
-     * adds the exclusion constraint on top).
+     * Two guards against double booking (#10). The transaction locks the
+     * area, so two bookings of the same area take turns between the checks
+     * and the insert: this is what keeps the monthly limit, which the
+     * database cannot express, from being passed by two requests at once.
+     * Under it, the exclusion constraint reservations_no_overlap refuses an
+     * overlapping row whatever wrote it; that refusal comes back as
+     * SLOT_TAKEN, like the check.
      *
      * @throws BookingRuleViolation
      */
@@ -119,7 +133,7 @@ class ReservationBookingService
         ?string $confirmedBy = null,
         ?string $notes = null,
     ): Reservation {
-        return DB::transaction(function () use ($area, $unitId, $userId, $start, $end, $confirmedBy, $notes) {
+        return $this->guardingOverlaps(fn () => DB::transaction(function () use ($area, $unitId, $userId, $start, $end, $confirmedBy, $notes) {
             $area = CommonArea::whereKey($area->id)->lockForUpdate()->first();
 
             if (! $area?->is_active) {
@@ -143,15 +157,8 @@ class ReservationBookingService
                 throw $violation;
             }
 
-            $taken = Reservation::query()
-                ->where('common_area_id', $area->id)
-                ->whereIn('status', self::ACTIVE_STATUSES)
-                ->where('start_time', '<', $slot->end)
-                ->where('end_time', '>', $slot->start)
-                ->exists();
-
-            if ($taken) {
-                throw new BookingRuleViolation(BookingRuleViolation::SLOT_TAKEN, 'Esse período já está reservado.');
+            if ($this->holdersOf($area, $slot->start, $slot->end)->exists()) {
+                throw $this->slotTaken();
             }
 
             if ($rules->maxPerUnitPerMonth !== null) {
@@ -181,12 +188,95 @@ class ReservationBookingService
                 'user_id' => $userId,
                 'start_time' => $slot->start,
                 'end_time' => $slot->end,
-                'status' => $confirmed ? 'confirmed' : 'pending',
+                'status' => ($confirmed ? ReservationStatus::CONFIRMED : ReservationStatus::PENDING)->value,
                 'notes' => $notes,
                 'decided_at' => $confirmedBy !== null ? now() : null,
                 'decided_by' => $confirmedBy,
             ]);
-        });
+        }));
+    }
+
+    /**
+     * The syndic blocks the area from $start to $end (#42), for
+     * maintenance or an event of the condominium: a reservation with
+     * status blocked and no unit or resident, which takes the period like
+     * any other and comes out of the availability. Free times, not bound to
+     * the area's periods. Refused when a pending or confirmed reservation
+     * overlaps it: the syndic decides about those first.
+     *
+     * @throws BookingRuleViolation
+     */
+    public function block(CommonArea $area, DateTimeInterface $start, DateTimeInterface $end, string $syndicId, ?string $reason = null): Reservation
+    {
+        if ($end <= $start) {
+            throw new InvalidArgumentException('The block must end after it starts.');
+        }
+
+        return $this->guardingOverlaps(fn () => DB::transaction(function () use ($area, $start, $end, $syndicId, $reason) {
+            $area = CommonArea::whereKey($area->id)->lockForUpdate()->firstOrFail();
+
+            $holders = $this->holdersOf($area, $start, $end)->orderBy('start_time')->get();
+
+            if ($holders->isNotEmpty()) {
+                $blocked = $holders->every(fn (Reservation $reservation) => $reservation->status === ReservationStatus::BLOCKED->value);
+
+                throw new BookingRuleViolation(BookingRuleViolation::SLOT_TAKEN, $blocked
+                    ? 'O espaço já está bloqueado nesse período.'
+                    : 'Há reservas nesse período ('.$holders->pluck('protocol')->filter()->implode(', ').'). Recuse ou cancele antes de bloquear.');
+            }
+
+            return Reservation::create([
+                'condominium_id' => $area->condominium_id,
+                'common_area_id' => $area->id,
+                'unit_id' => null,
+                'user_id' => null,
+                'start_time' => $start,
+                'end_time' => $end,
+                'status' => ReservationStatus::BLOCKED->value,
+                'decided_at' => now(),
+                'decided_by' => $syndicId,
+                'decision_reason' => $reason,
+            ]);
+        }));
+    }
+
+    /** Reservations of the area that hold part of [$start, $end). */
+    private function holdersOf(CommonArea $area, DateTimeInterface $start, DateTimeInterface $end): Builder
+    {
+        return Reservation::query()
+            ->where('common_area_id', $area->id)
+            ->whereIn('status', self::ACTIVE_STATUSES)
+            ->where('start_time', '<', $end)
+            ->where('end_time', '>', $start);
+    }
+
+    /**
+     * Runs $write, turning a refusal of reservations_no_overlap into
+     * SLOT_TAKEN. Caught outside the transaction: by then it has rolled
+     * back (to its savepoint, inside the bot's transaction).
+     *
+     * @template T
+     *
+     * @param  callable(): T  $write
+     * @return T
+     */
+    private function guardingOverlaps(callable $write): mixed
+    {
+        try {
+            return $write();
+        } catch (QueryException $e) {
+            if ($e->getCode() === self::EXCLUSION_VIOLATION) {
+                throw $this->slotTaken($e);
+            }
+
+            throw $e;
+        }
+    }
+
+    /** @param  ?QueryException  $refusal  the refusal of the constraint, when it was the database that caught it */
+    private function slotTaken(?QueryException $refusal = null): BookingRuleViolation
+    {
+        return new BookingRuleViolation(BookingRuleViolation::SLOT_TAKEN, 'Esse período já está reservado.', $refusal);
     }
 
     /** @return list<Slot> */

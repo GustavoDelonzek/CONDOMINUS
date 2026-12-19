@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ReservationStatus;
 use App\Models\Concerns\HasProtocolNumber;
 use App\Support\ProtocolNumber;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -28,6 +29,9 @@ class Reservation extends Model
         'decided_at',
         'decided_by',
         'decision_reason',
+        'canceled_at',
+        'canceled_by',
+        'cancel_reason',
     ];
 
     public static function protocolKind(): string
@@ -41,7 +45,13 @@ class Reservation extends Model
             'start_time' => 'datetime',
             'end_time' => 'datetime',
             'decided_at' => 'datetime',
+            'canceled_at' => 'datetime',
         ];
+    }
+
+    public function statusEnum(): ReservationStatus
+    {
+        return ReservationStatus::from($this->status);
     }
 
     public function condominium(): BelongsTo
