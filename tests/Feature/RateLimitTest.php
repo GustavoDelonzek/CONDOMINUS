@@ -4,8 +4,8 @@ use App\Models\User;
 
 /*
 | #46: API rate limiting. Login is limited per email + IP (5/min) and per IP
-| (20/min); the WhatsApp webhook has its own limiter (300/min per instance+ip,
-| 120/min per ip) instead of the generic
+| (20/min); the WhatsApp webhook has its own limiter (120/min per instance)
+| instead of the generic
 | `api` one; every other API route gets `throttle:api` (60/min).
 */
 
@@ -87,10 +87,18 @@ test('whatsapp webhook uses its own limiter and is not capped by the api limiter
     $response->assertOk();
 });
 
-test('whatsapp webhook is capped at 120 requests per minute per ip across instances', function () {
+test('whatsapp webhook is capped at 120 requests per minute per instance', function () {
     foreach (range(1, 120) as $attempt) {
-        $this->postJson('/api/v1/whatsapp/webhook/instance-'.($attempt % 3), [])->assertOk();
+        $this->postJson('/api/v1/whatsapp/webhook/condo-a', [])->assertOk();
     }
 
-    $this->postJson('/api/v1/whatsapp/webhook/another-instance', [])->assertTooManyRequests();
+    $this->postJson('/api/v1/whatsapp/webhook/condo-a', [])->assertTooManyRequests();
+});
+
+test('a busy instance does not exhaust the webhook limit of other instances', function () {
+    foreach (range(1, 120) as $attempt) {
+        $this->postJson('/api/v1/whatsapp/webhook/condo-a', []);
+    }
+
+    $this->postJson('/api/v1/whatsapp/webhook/condo-b', [])->assertOk();
 });
