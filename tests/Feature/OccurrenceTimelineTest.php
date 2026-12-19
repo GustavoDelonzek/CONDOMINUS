@@ -174,7 +174,7 @@ describe('admin_response compatibility', function () {
             ->and($occurrence->responded_at->equalTo($first->copy()->addHours(2)))->toBeTrue();
     });
 
-    test('saving again with the same answer does not repeat the reply nor notify', function () {
+    test('sending the same answer again records and notifies it again', function () {
         $whatsapp = fakeWhatsApp();
         WhatsappInstance::create([
             'condominium_id' => $this->condo->id,
@@ -187,8 +187,8 @@ describe('admin_response compatibility', function () {
         patchOccurrence($payload)->assertOk();
         patchOccurrence($payload)->assertOk();
 
-        expect($this->occurrence->events()->where('type', 'public_reply')->count())->toBe(1)
-            ->and($whatsapp->sent)->toHaveCount(1);
+        expect($this->occurrence->events()->where('type', 'public_reply')->count())->toBe(2)
+            ->and($whatsapp->sent)->toHaveCount(2);
     });
 });
 
@@ -262,8 +262,8 @@ describe('POST /occurrences/{id}/events', function () {
             ->assertUnprocessable();
         patchOccurrence(['status' => 'closed', 'admin_response' => 'Mais uma coisa.', 'notify_resident' => true])
             ->assertUnprocessable();
-        // The inbox sends the previous answer back on every save.
-        patchOccurrence(['status' => 'closed', 'admin_response' => 'Resolvido.'])->assertOk();
+        patchOccurrence(['status' => 'closed', 'admin_response' => 'Resolvido.'])->assertUnprocessable();
+        patchOccurrence(['status' => 'closed', 'priority' => 'low'])->assertOk();
         asSyndic()->postJson($url, ['type' => 'internal_note', 'body' => 'Arquivado.'])->assertCreated();
 
         expect(eventTypes($this->occurrence))->toBe(['created', 'internal_note'])

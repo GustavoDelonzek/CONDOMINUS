@@ -103,10 +103,9 @@ class OccurrenceService
     }
 
     /**
-     * PATCH from the panel: status, priority and, for compatibility with
-     * the current inbox, an answer in admin_response (#39). The answer
-     * becomes a public reply, unless it repeats the last one (the inbox
-     * sends the previous text back on every save).
+     * PATCH from the panel: status, priority and an optional answer in
+     * admin_response (#39). A non-empty answer always becomes a public reply:
+     * the inbox (FRONTEND #9) only sends text the syndic typed in this save.
      */
     public function updateStatus(Occurrence $occurrence, array $data): Occurrence
     {
@@ -131,7 +130,7 @@ class OccurrenceService
 
             $reply = null;
 
-            if ($answer !== '' && $answer !== $occurrence->admin_response) {
+            if ($answer !== '') {
                 $this->assertAcceptsReplies($wasClosed);
                 $reply = $this->addPublicReply($occurrence, $answer, $actor);
             }
