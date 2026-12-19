@@ -15,14 +15,13 @@ class WhatsAppInstanceService
 {
     public function __construct(
         private readonly WhatsAppProviderInterface $whatsapp
-    ) {
-    }
+    ) {}
 
     public function getStatus(Membership $membership): array
     {
         $instance = WhatsappInstance::where('condominium_id', $membership->condominium_id)->first();
 
-        if (!$instance) {
+        if (! $instance) {
             return ['status' => 'not_configured', 'phone_number_connected' => null];
         }
 
@@ -46,8 +45,8 @@ class WhatsAppInstanceService
 
         $instance = WhatsappInstance::where('condominium_id', $condominium->id)->first();
 
-        if (!$instance) {
-            $instanceName = 'condo-' . $condominium->id;
+        if (! $instance) {
+            $instanceName = 'condo-'.$condominium->id;
             $created = $this->whatsapp->createInstance($instanceName);
 
             $instance = WhatsappInstance::create([
@@ -59,7 +58,7 @@ class WhatsAppInstanceService
             ]);
 
             $webhookUrl = rtrim(config('whatsapp.internal_url'), '/')
-                . '/api/v1/whatsapp/webhook/' . $instanceName;
+                .'/api/v1/whatsapp/webhook/'.$instanceName;
             $this->whatsapp->setWebhook($instanceName, $webhookUrl);
         }
 

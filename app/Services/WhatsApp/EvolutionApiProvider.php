@@ -11,7 +11,7 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
     public function extractPayloadData(array $payload): ?array
     {
         $event = data_get($payload, 'event');
-        
+
         if ($event !== 'messages.upsert') {
             return null;
         }
@@ -32,13 +32,13 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
         // remoteJidAlt, while remoteJid becomes an opaque Linked ID that
         // can't be used to send a reply back.
         $remoteJid = data_get($payload, 'data.key.remoteJidAlt') ?? $rawRemoteJid;
-        if (!$remoteJid) {
+        if (! $remoteJid) {
             return null;
         }
 
         $phone = explode('@', $remoteJid)[0];
 
-        $text = data_get($payload, 'data.message.conversation') 
+        $text = data_get($payload, 'data.message.conversation')
              ?? data_get($payload, 'data.message.extendedTextMessage.text')
              ?? data_get($payload, 'data.message.message.conversation')
              ?? data_get($payload, 'data.message.message.extendedTextMessage.text');
@@ -49,7 +49,7 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
 
         return [
             'phone' => $phone,
-            'text'  => $text,
+            'text' => $text,
         ];
     }
 
@@ -59,21 +59,21 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
         $apiKey = config('whatsapp.evolution.key');
 
         $remoteJid = $to;
-        if (!str_contains($remoteJid, '@')) {
+        if (! str_contains($remoteJid, '@')) {
             $remoteJid .= '@s.whatsapp.net';
         }
 
         try {
             Http::withHeaders([
                 'apikey' => $apiKey,
-                'Content-Type' => 'application/json'
+                'Content-Type' => 'application/json',
             ])
-            ->post("{$url}/message/sendText/{$instance}", [
-                'number' => $remoteJid,
-                'text' => $text
-            ]);
+                ->post("{$url}/message/sendText/{$instance}", [
+                    'number' => $remoteJid,
+                    'text' => $text,
+                ]);
         } catch (\Exception $e) {
-            Log::error("Evolution API Error: " . $e->getMessage());
+            Log::error('Evolution API Error: '.$e->getMessage());
         }
     }
 

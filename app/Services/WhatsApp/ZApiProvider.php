@@ -16,7 +16,7 @@ class ZApiProvider implements WhatsAppProviderInterface
 
         return [
             'phone' => data_get($payload, 'phone'),
-            'text'  => data_get($payload, 'text.message'),
+            'text' => data_get($payload, 'text.message'),
         ];
     }
 
@@ -28,11 +28,11 @@ class ZApiProvider implements WhatsAppProviderInterface
 
         try {
             Http::post($url, [
-                'phone'   => $to,
-                'message' => $text
+                'phone' => $to,
+                'message' => $text,
             ]);
         } catch (\Exception $e) {
-            Log::error("Z-API Error: " . $e->getMessage());
+            Log::error('Z-API Error: '.$e->getMessage());
         }
     }
 }
