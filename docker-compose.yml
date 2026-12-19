@@ -73,15 +73,20 @@ services:
     user: "${UID:-1000}:${GID:-1000}"
 
   # Backup do Postgres (ambiente de demonstração). Não versione a pasta backup/.
+  # -U/-d abaixo usam os defaults; ajuste se DB_USERNAME/DB_DATABASE mudarem no .env.
   #   mkdir -p backup && docker compose exec -T db pg_dump -U root -d condominus -Fc > backup/condominus_$(date +%F).dump
   # Agendado (crontab do host, diário às 03h):
   #   0 3 * * * cd /caminho/CONDOMINUS && docker compose exec -T db pg_dump -U root -d condominus -Fc > backup/condominus_$(date +\%F).dump
+  # Retenção (apaga dumps com mais de 14 dias):
+  #   30 3 * * * find /caminho/CONDOMINUS/backup -name '*.dump' -mtime +14 -delete
   # Restauração:
   #   docker compose exec -T db pg_restore -U root -d condominus --clean --if-exists < backup/condominus_AAAA-MM-DD.dump
   db:
     image: postgres:15
     container_name: condominus-db
     restart: unless-stopped
+    # As variáveis abaixo só valem ao inicializar um volume pgdata novo; com banco já
+    # existente, trocar DB_PASSWORD exige ALTER USER ... PASSWORD '...' no Postgres.
     environment:
       POSTGRES_DB: ${DB_DATABASE:-condominus}
       POSTGRES_USER: ${DB_USERNAME:-root}
