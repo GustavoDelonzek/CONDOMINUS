@@ -299,7 +299,7 @@ describe('occurrence answer', function () {
 
         answer($this->occurrence);
 
-        Illuminate\Support\Facades\Queue::assertPushedOn('notifications', SendWhatsAppMessages::class);
+        Illuminate\Support\Facades\Queue::assertPushedOn('notifications', App\Jobs\SendOccurrenceNotification::class);
     });
 
     it('goes to the number without "+" when the JID is unknown', function () {

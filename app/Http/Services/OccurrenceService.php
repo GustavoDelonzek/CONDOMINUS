@@ -7,7 +7,7 @@ use App\Enums\OccurrenceActor;
 use App\Enums\OccurrenceEventType;
 use App\Enums\OccurrenceStatus;
 use App\Http\Enums\EnumRoleUser;
-use App\Jobs\SendWhatsAppMessages;
+use App\Jobs\SendOccurrenceNotification;
 use App\Models\Membership;
 use App\Models\MessageLog;
 use App\Models\Occurrence;
@@ -58,29 +58,31 @@ class OccurrenceService
         $nextStatus = OccurrenceStatus::from(data_get($data, 'status'));
         $answer = trim((string) data_get($data, 'admin_response'));
 
-        $reply = DB::transaction(function () use ($occurrence, $data, $actor, $nextStatus, $answer) {
+        [$statusEvent, $reply] = DB::transaction(function () use ($occurrence, $data, $actor, $nextStatus, $answer) {
             $this->lock($occurrence);
             $wasClosed = $occurrence->statusEnum() === OccurrenceStatus::CLOSED;
 
-            if ($nextStatus !== $occurrence->statusEnum()) {
-                $this->transition($occurrence, $nextStatus, $actor);
-            }
+            $statusEvent = $nextStatus !== $occurrence->statusEnum()
+                ? $this->transition($occurrence, $nextStatus, $actor)
+                : null;
 
             if (array_key_exists('priority', $data)) {
                 $occurrence->update(['priority' => $data['priority']]);
             }
 
+            $reply = null;
+
             if ($answer !== '' && $answer !== $occurrence->admin_response) {
                 $this->assertAcceptsReplies($wasClosed);
-
-                return $this->addPublicReply($occurrence, $answer, $actor);
+                $reply = $this->addPublicReply($occurrence, $answer, $actor);
             }
 
-            return null;
+            return [$statusEvent, $reply];
         });
 
-        if ($reply && data_get($data, 'notify_resident')) {
-            $this->notifyResident($occurrence, $answer);
+        // Status change and answer of the same save: one message (#16).
+        if (($statusEvent || $reply) && $this->wantsNotification($data)) {
+            $this->notifyResident($occurrence, array_values(array_filter([$statusEvent, $reply])), $reply?->body);
         }
 
         return $occurrence->fresh(['unit.block', 'user', 'occurrenceMedias']);
@@ -153,8 +155,8 @@ class OccurrenceService
                 : $this->record($occurrence, OccurrenceEventType::INTERNAL_NOTE, $actor, $body);
         });
 
-        if ($type === OccurrenceEventType::PUBLIC_REPLY && data_get($data, 'notify_resident')) {
-            $this->notifyResident($occurrence, $body);
+        if ($type === OccurrenceEventType::PUBLIC_REPLY && $this->wantsNotification($data)) {
+            $this->notifyResident($occurrence, [$event], $body);
         }
 
         return $event->load('actor');
@@ -232,20 +234,57 @@ class OccurrenceService
     }
 
     /**
-     * Send the syndic's answer to the resident (#36), with the protocol and
-     * the status in Portuguese. The log starts as queued; without a
-     * WhatsApp instance it is failed right away, so the panel never shows a
-     * message that was not sent.
+     * Records in the timeline whether the resident was told about
+     * the events in $triggerIds (#16). Called by SendOccurrenceNotification once the
+     * provider answers, or right away when there is nothing to send with.
+     *
+     * @param  list<string>  $triggerIds  events the message was about
      */
-    private function notifyResident(Occurrence $occurrence, string $answer): void
+    public function recordNotification(Occurrence $occurrence, bool $sent, array $triggerIds, ?string $messageLogId = null, ?string $reason = null, ?string $error = null): OccurrenceEvent
     {
+        return $this->record(
+            $occurrence,
+            $sent ? OccurrenceEventType::NOTIFICATION_SENT : OccurrenceEventType::NOTIFICATION_FAILED,
+            null,
+            payload: array_filter([
+                'events' => $triggerIds,
+                'message_log_id' => $messageLogId,
+                'reason' => $reason,
+                'error' => $error,
+            ], fn ($value) => $value !== null),
+        );
+    }
+
+    /**
+     * The resident is told by default (#16); the panel can opt out per save
+     * with notify_resident=false.
+     */
+    private function wantsNotification(array $data): bool
+    {
+        return (bool) data_get($data, 'notify_resident', true);
+    }
+
+    /**
+     * Tell the resident about a status change and/or a public reply (#16):
+     * protocol, status in Portuguese and the syndic's text, in one message.
+     * Goes through the reliable sending (#36); the result lands in the
+     * timeline as notification_sent or notification_failed.
+     *
+     * @param  list<OccurrenceEvent>  $triggers
+     */
+    private function notifyResident(Occurrence $occurrence, array $triggers, ?string $answer): void
+    {
+        $triggerIds = array_map(fn (OccurrenceEvent $event) => $event->id, $triggers);
         $user = $occurrence->user()->first();
 
         if (! $user?->phone_number) {
+            $this->recordNotification($occurrence, false, $triggerIds, reason: 'no_recipient', error: 'Resident not found or without a phone number.');
+
             return;
         }
 
-        $text = "*Ocorrência {$occurrence->protocol}*\nStatus: *{$occurrence->statusEnum()->label()}*\nSíndico: \"{$answer}\"";
+        $reopened = collect($triggers)->contains(fn (OccurrenceEvent $event) => data_get($event->payload, 'reopened') === true);
+        $text = self::notificationText($occurrence, $answer, $reopened);
 
         // The JID seen on WhatsApp if known; else the number without "+".
         $to = $user->wa_jid ?? ltrim($user->phone_number, '+');
@@ -255,14 +294,36 @@ class OccurrenceService
             ->value('instance_id');
 
         if (! $instanceName) {
+            $error = 'Condominium has no WhatsApp instance.';
             MessageLog::whereKey($message->messageLogId)->update([
                 'status' => MessageStatus::FAILED,
-                'error' => 'Condominium has no WhatsApp instance.',
+                'error' => $error,
             ]);
+            $this->recordNotification($occurrence, false, $triggerIds, $message->messageLogId, 'no_instance', $error);
 
             return;
         }
 
-        SendWhatsAppMessages::dispatch($instanceName, [$message])->onQueue('notifications');
+        SendOccurrenceNotification::dispatch($instanceName, $message, $occurrence->id, $triggerIds)
+            ->onQueue('notifications');
+    }
+
+    /**
+     * *Ocorrência OC-42* — Vazamento: água no teto
+     * Status: *Em andamento* (reaberta)
+     * Síndico: "O encanador vem amanhã às 9h."
+     */
+    public static function notificationText(Occurrence $occurrence, ?string $answer, bool $reopened = false): string
+    {
+        $lines = [
+            "*Ocorrência {$occurrence->protocol}*".($occurrence->title ? " — {$occurrence->title}" : ''),
+            "Status: *{$occurrence->statusEnum()->label()}*".($reopened ? ' (reaberta)' : ''),
+        ];
+
+        if ($answer !== null && $answer !== '') {
+            $lines[] = "Síndico: \"{$answer}\"";
+        }
+
+        return implode("\n", $lines);
     }
 }

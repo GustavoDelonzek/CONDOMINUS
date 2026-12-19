@@ -38,9 +38,13 @@ function asSyndic(): Tests\TestCase
     return actingAsJwt(test()->syndic, ['X-Condo-Id' => test()->condo->id]);
 }
 
+/**
+ * Without notifying unless asked: the resident's notice (#16) adds its own
+ * events, covered in OccurrenceNotificationTest.
+ */
 function patchOccurrence(array $payload): Illuminate\Testing\TestResponse
 {
-    return asSyndic()->patchJson('/api/v1/occurrences/'.test()->occurrence->id, $payload);
+    return asSyndic()->patchJson('/api/v1/occurrences/'.test()->occurrence->id, ['notify_resident' => false, ...$payload]);
 }
 
 function eventTypes(Occurrence $occurrence): array
@@ -226,6 +230,7 @@ describe('POST /occurrences/{id}/events', function () {
         asSyndic()->postJson("/api/v1/occurrences/{$this->occurrence->id}/events", [
             'type' => 'public_reply',
             'body' => 'Confirmado.',
+            'notify_resident' => false,
         ])->assertCreated();
 
         $occurrence = $this->occurrence->fresh();
