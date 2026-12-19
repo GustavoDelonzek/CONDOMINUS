@@ -72,6 +72,7 @@ function isolationRoutes(): array
         'occurrence media show' => ['GET', '/api/v1/occurrences/{occurrence}/media/{media}', Occurrence::class],
         'whatsapp instance show' => ['GET', '/api/v1/whatsapp/instance', null],
         'whatsapp instance connect' => ['POST', '/api/v1/whatsapp/instance', null],
+        'whatsapp invite link' => ['GET', '/api/v1/whatsapp/invite-link', null],
         'whatsapp messages' => ['GET', '/api/v1/whatsapp/messages', null],
     ];
 }

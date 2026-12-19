@@ -49,6 +49,14 @@ final class Transition
         return $this;
     }
 
+    /** Messages sent before the ones already in the transition. */
+    public function before(string ...$messages): self
+    {
+        array_unshift($this->messages, ...$messages);
+
+        return $this;
+    }
+
     /** @param array<string, mixed>|null $data */
     public function to(BotState $state, ?array $data = null): self
     {

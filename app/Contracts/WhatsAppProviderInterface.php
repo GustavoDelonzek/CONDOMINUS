@@ -39,6 +39,12 @@ interface WhatsAppProviderInterface
     public function getQrCode(string $instance): ?string;
 
     /**
+     * The JID of the number connected to the instance (the bot's own
+     * number), or null when none is connected (#44: wa.me link).
+     */
+    public function getConnectedJid(string $instance): ?string;
+
+    /**
      * Point the instance's webhook at $url; $headers go with every call.
      */
     public function setWebhook(string $instance, string $url, array $headers = []): void;

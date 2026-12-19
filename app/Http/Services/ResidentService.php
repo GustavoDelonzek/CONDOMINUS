@@ -141,8 +141,10 @@ class ResidentService
         try {
             DB::transaction(function () use ($resident, $data, $phone) {
                 $resident = Membership::whereKey($resident->id)->lockForUpdate()->firstOrFail();
-                $this->updatePerson($resident, $data, $phone);
+                $phoneChanged = $this->updatePerson($resident, $data, $phone);
+                $unitBefore = $resident->unit_id;
                 $this->updateLink($resident, $data);
+                $this->resetOnboarding($resident, $phoneChanged, $unitBefore !== $resident->unit_id);
             });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['unit_id' => self::ALREADY_LINKED]);
@@ -237,9 +239,10 @@ class ResidentService
     /**
      * The name is the condominium's (display_name) and always editable; it
      * also goes to the person when this condominium owns them. The phone
-     * identifies the person in the bot, so it changes only then.
+     * identifies the person in the bot, so it changes only then. Returns
+     * whether it changed.
      */
-    private function updatePerson(Membership $resident, array $data, ?string $phone): void
+    private function updatePerson(Membership $resident, array $data, ?string $phone): bool
     {
         $user = User::whereKey($resident->user_id)->lockForUpdate()->firstOrFail();
         $owns = $this->ownsPerson($user, $resident->condominium_id);
@@ -269,6 +272,38 @@ class ResidentService
         if ($changes !== []) {
             $user->update($changes);
         }
+
+        return array_key_exists('phone_number', $changes);
+    }
+
+    /**
+     * The bot onboarding after an edit (#44). Saving the resident means the
+     * syndic checked the record: a dispute ("não é minha unidade") is
+     * cleared and the bot asks again. A new phone may be another person, so
+     * their links here start over, privacy notice included; a new unit is
+     * confirmed again.
+     */
+    private function resetOnboarding(Membership $resident, bool $phoneChanged, bool $unitChanged): void
+    {
+        if ($phoneChanged) {
+            Membership::where('user_id', $resident->user_id)
+                ->where('condominium_id', $resident->condominium_id)
+                ->update([
+                    'unit_confirmed_at' => null,
+                    'unit_disputed_at' => null,
+                    'privacy_notice_ack_at' => null,
+                    'privacy_notice_version' => null,
+                ]);
+
+            return;
+        }
+
+        $changes = ['unit_disputed_at' => null];
+        if ($unitChanged) {
+            $changes['unit_confirmed_at'] = null;
+        }
+
+        $resident->update($changes);
     }
 
     private function updateLink(Membership $resident, array $data): void

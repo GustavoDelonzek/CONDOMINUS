@@ -73,6 +73,8 @@ Route::prefix('v1')->middleware([
 
             Route::get('whatsapp/instance', [WhatsAppInstanceController::class, 'show']);
             Route::post('whatsapp/instance', [WhatsAppInstanceController::class, 'connect']);
+            // wa.me link of the bot, for the poster's QR code (#44).
+            Route::get('whatsapp/invite-link', [WhatsAppInstanceController::class, 'inviteLink']);
             Route::get('whatsapp/messages', [WhatsAppInstanceController::class, 'messages'])
                 ->middleware(RequireRole::using(EnumRoleUser::SYNDIC));
         });

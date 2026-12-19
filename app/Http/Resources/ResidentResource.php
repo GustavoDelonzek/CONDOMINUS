@@ -50,6 +50,15 @@ class ResidentResource extends JsonResource
                     'name' => $this->unit->block->name,
                 ] : null,
             ] : null),
+            // Bot onboarding (#44): "disputed" means the person who answered
+            // said the unit is not theirs; saving the resident clears it.
+            'onboarding' => [
+                'status' => $this->resource->onboardingStatus(),
+                'unit_confirmed_at' => $this->unit_confirmed_at,
+                'unit_disputed_at' => $this->unit_disputed_at,
+                'privacy_notice_ack_at' => $this->privacy_notice_ack_at,
+                'privacy_notice_version' => $this->privacy_notice_version,
+            ],
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

@@ -26,7 +26,25 @@ class MembershipFactory extends Factory
             'unit_id' => null,
             'role' => EnumRoleUser::RESIDENT->value,
             'is_active' => true,
+            // A person who already went through the bot onboarding (#44);
+            // see notOnboarded() for a first contact.
+            'unit_confirmed_at' => now(),
+            'privacy_notice_ack_at' => now(),
+            'privacy_notice_version' => config('privacy.notice_version'),
         ];
+    }
+
+    /**
+     * Never talked to the bot: unit not confirmed, privacy notice not
+     * acknowledged (#44).
+     */
+    public function notOnboarded(): static
+    {
+        return $this->state(fn () => [
+            'unit_confirmed_at' => null,
+            'privacy_notice_ack_at' => null,
+            'privacy_notice_version' => null,
+        ]);
     }
 
     public function role(EnumRoleUser $role): static

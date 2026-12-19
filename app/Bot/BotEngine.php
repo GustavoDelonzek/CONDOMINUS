@@ -6,6 +6,7 @@ use App\Bot\Handlers\AnythingElseHandler;
 use App\Bot\Handlers\MenuHandler;
 use App\Bot\Handlers\MyRequestsHandler;
 use App\Bot\Handlers\OccurrenceHandler;
+use App\Bot\Handlers\OnboardingHandler;
 use App\Bot\Handlers\ReservationHandler;
 use App\Bot\Handlers\StateHandler;
 use App\Bot\Handlers\SyndicMessageHandler;
@@ -36,6 +37,12 @@ class BotEngine
 
     /** "Falar com o síndico" (#12), from anywhere. */
     private const HANDOFF_COMMANDS = ['atendente', 'sindico', 'humano'];
+
+    /**
+     * Steps before the menu: a global command or a media message asks the
+     * question again. Onboarding (#44) shows nothing before its answers.
+     */
+    private const BEFORE_MENU = [BotState::UNIT_CONFIRM, BotState::PRIVACY_NOTICE, BotState::UNIT_CHOICE];
 
     /**
      * @param  Collection<int, Membership>  $memberships  the user's active memberships in one condominium
@@ -90,8 +97,9 @@ class BotEngine
 
     /**
      * Open a conversation for the first message, counting it. It starts at
-     * the menu, or at the unit question when the resident has more than one
-     * unit here. If another worker opened one in the meantime (only when
+     * the onboarding (#44) while the unit is not confirmed or the privacy
+     * notice not acknowledged; then at the menu, or at the unit question
+     * when the resident has more than one unit here. If another worker opened one in the meantime (only when
      * the cache lock was lost), return that one, for the message to be
      * handled in it.
      *
@@ -107,16 +115,26 @@ class BotEngine
         $choosing = count($unitIds) > 1;
         $first = $memberships->first();
 
+        // Links whose unit was removed are not asked about.
+        $onboarding = $memberships->filter(fn (Membership $m) => $m->unit_id === null || in_array($m->unit_id, $unitIds, true));
+        $step = OnboardingHandler::firstStep($onboarding);
+
+        [$state, $data] = match (true) {
+            $step !== null => [$step, ['memberships' => $onboarding->modelKeys(), 'units' => $unitIds]],
+            $choosing => [BotState::UNIT_CHOICE, ['units' => $unitIds]],
+            default => [BotState::MENU, []],
+        };
+
         try {
             // A savepoint: the unique violation must not abort the outer transaction.
-            return DB::transaction(function () use ($first, $phone, $unitIds, $choosing) {
+            return DB::transaction(function () use ($first, $phone, $unitIds, $choosing, $state, $data) {
                 $conversation = BotConversation::create([
                     'condominium_id' => $first->condominium_id,
                     'user_id' => $first->user_id,
                     'unit_id' => $choosing ? null : ($unitIds[0] ?? null),
                     'phone' => $phone,
-                    'state' => $choosing ? BotState::UNIT_CHOICE : BotState::MENU,
-                    'data' => $choosing ? ['units' => $unitIds] : [],
+                    'state' => $state,
+                    'data' => $data,
                 ]);
                 $conversation->touchActivity();
                 $conversation->save();
@@ -136,9 +154,11 @@ class BotEngine
      */
     private function greeting(BotConversation $conversation, Input $input): array
     {
-        $greeting = $conversation->state === BotState::UNIT_CHOICE
-            ? UnitChoiceHandler::question($conversation->data['units'])
-            : Messages::MENU;
+        $greeting = match ($conversation->state) {
+            BotState::UNIT_CONFIRM, BotState::PRIVACY_NOTICE => OnboardingHandler::prompt($conversation),
+            BotState::UNIT_CHOICE => UnitChoiceHandler::question($conversation->data['units']),
+            default => Messages::MENU,
+        };
 
         return $input->isText() ? [$greeting] : [Messages::MEDIA_NOT_UNDERSTOOD, $greeting];
     }
@@ -155,10 +175,10 @@ class BotEngine
 
         $command = $input->normalized();
 
-        // No task yet and no menu without a unit: ask again, not an error.
-        if ($conversation->state === BotState::UNIT_CHOICE
+        // No task yet and no menu before these steps: ask again, not an error.
+        if (in_array($conversation->state, self::BEFORE_MENU, true)
             && in_array($command, [...self::MENU_COMMANDS, ...self::BACK_COMMANDS, ...self::HANDOFF_COMMANDS], true)) {
-            return $this->handlerFor(BotState::UNIT_CHOICE)->back($conversation, $context);
+            return $this->handlerFor($conversation->state)->back($conversation, $context);
         }
 
         // "cancelar" about a reservation in "Meus pedidos" (#28) is read by
@@ -197,6 +217,11 @@ class BotEngine
 
         if ($input->type === 'image' && $conversation->state === BotState::OCCURRENCE_CONFIRM) {
             return Transition::reply(Messages::ONE_PHOTO_ONLY);
+        }
+
+        // The onboarding question again, so the resident knows what to answer (#44).
+        if (in_array($conversation->state, [BotState::UNIT_CONFIRM, BotState::PRIVACY_NOTICE], true)) {
+            return Transition::reply(Messages::MEDIA_NOT_UNDERSTOOD, OnboardingHandler::prompt($conversation))->invalid();
         }
 
         return Transition::reply(Messages::MEDIA_NOT_UNDERSTOOD)->invalid();
@@ -286,6 +311,7 @@ class BotEngine
         return app(match ($state) {
             BotState::MENU => MenuHandler::class,
             BotState::UNIT_CHOICE => UnitChoiceHandler::class,
+            BotState::UNIT_CONFIRM, BotState::PRIVACY_NOTICE => OnboardingHandler::class,
             BotState::OCCURRENCE_CATEGORY, BotState::OCCURRENCE_DESCRIPTION, BotState::OCCURRENCE_PHOTO, BotState::OCCURRENCE_CONFIRM => OccurrenceHandler::class,
             BotState::RESERVATION_AREA, BotState::RESERVATION_DATE, BotState::RESERVATION_TIME, BotState::RESERVATION_CONFIRM => ReservationHandler::class,
             BotState::MY_REQUESTS, BotState::MY_REQUESTS_ITEM, BotState::MY_REQUESTS_INFO, BotState::MY_REQUESTS_CANCEL,

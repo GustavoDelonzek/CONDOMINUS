@@ -26,6 +26,10 @@ class Membership extends Model
         'starts_at',
         'ends_at',
         'notify_new_occurrences',
+        'unit_confirmed_at',
+        'unit_disputed_at',
+        'privacy_notice_ack_at',
+        'privacy_notice_version',
     ];
 
     protected function casts(): array
@@ -35,6 +39,9 @@ class Membership extends Model
             'is_active' => 'boolean',
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
+            'unit_confirmed_at' => 'datetime',
+            'unit_disputed_at' => 'datetime',
+            'privacy_notice_ack_at' => 'datetime',
         ];
     }
 
@@ -45,6 +52,30 @@ class Membership extends Model
     public function scopeManagementFirst(Builder $query): Builder
     {
         return $query->orderByRaw("CASE memberships.role WHEN 'syndic' THEN 0 WHEN 'company_admin' THEN 1 ELSE 2 END");
+    }
+
+    /**
+     * Onboarding in the bot (#44): "disputed" when the person said the
+     * unit is not theirs, "confirmed" once they said it is, else "pending".
+     */
+    public function onboardingStatus(): string
+    {
+        return match (true) {
+            $this->unit_disputed_at !== null => 'disputed',
+            $this->unit_confirmed_at !== null => 'confirmed',
+            default => 'pending',
+        };
+    }
+
+    /**
+     * Whether the person acknowledged the current privacy notice (#6) for
+     * this link. Acknowledgment, not consent (LGPD art. 9): the bot shows
+     * the notice again before the menu until it is recorded.
+     */
+    public function acknowledgedPrivacyNotice(): bool
+    {
+        return $this->privacy_notice_ack_at !== null
+            && $this->privacy_notice_version === config('privacy.notice_version');
     }
 
     /**

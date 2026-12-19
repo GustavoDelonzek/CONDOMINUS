@@ -9,9 +9,11 @@ use App\Models\Condominium;
 use App\Models\Membership;
 use App\Models\MessageLog;
 use App\Models\WhatsappInstance;
+use App\Support\Phone;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Throwable;
 
 class WhatsAppInstanceService
 {
@@ -75,6 +77,52 @@ class WhatsAppInstanceService
         return [
             'status' => $instance->status,
             'qrcode' => $qrcode,
+        ];
+    }
+
+    /**
+     * The wa.me link to the condominium's bot, for the poster with a QR
+     * code (#44). The panel draws the QR. The message comes pre-filled:
+     * the first one only opens the conversation. The number is asked to
+     * the provider while connected, so a new chip is picked up; the last
+     * one known is used if the provider does not answer.
+     *
+     * @return array{status: string, phone_number: ?string, link: ?string, text: string}
+     */
+    public function inviteLink(Membership $membership): array
+    {
+        $condominium = Condominium::findOrFail($membership->condominium_id);
+        $text = "Olá! Sou morador(a) do {$condominium->name}.";
+        $instance = WhatsappInstance::where('condominium_id', $membership->condominium_id)->first();
+
+        if (! $instance) {
+            return ['status' => 'not_configured', 'phone_number' => null, 'link' => null, 'text' => $text];
+        }
+
+        try {
+            $jid = $this->whatsapp->getConnectedJid($instance->instance_id);
+        } catch (Throwable $e) {
+            report($e);
+            $jid = null;
+        }
+
+        if ($jid !== null) {
+            $phone = Phone::fromWhatsApp($jid);
+            if ($phone !== $instance->phone_number_connected) {
+                $instance->update(['phone_number_connected' => $phone]);
+            }
+        }
+
+        $phone = $instance->phone_number_connected;
+        if (! $phone) {
+            return ['status' => 'not_connected', 'phone_number' => null, 'link' => null, 'text' => $text];
+        }
+
+        return [
+            'status' => 'ok',
+            'phone_number' => $phone,
+            'link' => 'https://wa.me/'.ltrim($phone, '+').'?text='.rawurlencode($text),
+            'text' => $text,
         ];
     }
 

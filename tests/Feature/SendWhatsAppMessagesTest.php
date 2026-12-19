@@ -112,6 +112,11 @@ it('retries a transient failure without sending twice or out of order', function
             return null;
         }
 
+        public function getConnectedJid(string $instance): ?string
+        {
+            return null;
+        }
+
         public function setWebhook(string $instance, string $url, array $headers = []): void {}
 
         public function downloadMedia(string $instance, string $messageId): App\Services\WhatsApp\MediaFile
