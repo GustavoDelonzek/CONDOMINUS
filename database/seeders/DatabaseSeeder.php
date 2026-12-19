@@ -11,6 +11,7 @@ use App\Models\OccurrenceMedia;
 use App\Models\Reservation;
 use App\Models\Unit;
 use App\Models\User;
+use App\Support\Phone;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -79,7 +80,7 @@ class DatabaseSeeder extends Seeder
 
         $residentUser = $this->makeUser(
             'testeResident@teste.com',
-            '11888888888',
+            '11988888888',
             'Ana Moradora',
             self::DEFAULT_PASSWORD
         );
@@ -490,7 +491,9 @@ class DatabaseSeeder extends Seeder
             ['email' => $email],
             [
                 'full_name' => $fullName,
-                'phone_number' => $phone,
+                // Same normalization as the API (#38); a bad seed number fails loudly.
+                'phone_number' => Phone::normalize($phone)
+                    ?? throw new \InvalidArgumentException("Invalid seed phone: {$phone}"),
                 'password' => password_hash($password, PASSWORD_DEFAULT),
             ]
         );

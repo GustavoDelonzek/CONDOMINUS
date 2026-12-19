@@ -1,0 +1,54 @@
+<?php
+
+namespace App\Support;
+
+use Propaganistas\LaravelPhone\PhoneNumber;
+use Throwable;
+
+/**
+ * Phone numbers in E.164 (#38).
+ *
+ * Users are stored with the canonical E.164 number, which for Brazilian
+ * mobiles always carries the ninth digit (+55 41 9 9999-8888). WhatsApp may
+ * still identify older accounts by the eight-digit form (554199998888), so
+ * numbers coming from a JID go through fromWhatsApp(), which puts the ninth
+ * digit back. Both sides end up in the same form and the lookup is a plain
+ * equality.
+ */
+final class Phone
+{
+    /**
+     * Normalize a number typed by a person ("(41) 99999-8888", "+55 41 ...")
+     * to E.164. Numbers without a country code are read as Brazilian.
+     * Returns null when the number is not valid.
+     */
+    public static function normalize(string $raw, string $region = 'BR'): ?string
+    {
+        try {
+            $phone = new PhoneNumber($raw, $region);
+
+            return $phone->isValid() ? $phone->formatE164() : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * Canonical E.164 number from a WhatsApp JID ("554199998888@s.whatsapp.net")
+     * or its bare digits. Brazilian mobiles without the ninth digit get it back;
+     * landlines (subscriber starting with 2-5) are left alone.
+     */
+    public static function fromWhatsApp(string $jid): string
+    {
+        $user = explode('@', $jid, 2)[0];
+        $digits = preg_replace('/\D/', '', explode(':', $user, 2)[0]);
+
+        // 55 + area code (2) + 8-digit subscriber starting with 6-9: an old
+        // mobile number, from before the ninth digit became mandatory.
+        if (preg_match('/^55([1-9]{2})([6-9]\d{7})$/', $digits, $m)) {
+            $digits = "55{$m[1]}9{$m[2]}";
+        }
+
+        return '+'.$digits;
+    }
+}

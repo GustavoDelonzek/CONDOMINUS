@@ -212,7 +212,7 @@ test('is_super_admin cannot be mass assigned', function () {
     $user = User::create([
         'full_name' => 'Mallory',
         'email' => 'mallory@example.com',
-        'phone_number' => '5511988880000',
+        'phone_number' => '+5511988880000',
         'password' => 'Secret#123',
         'is_super_admin' => true,
     ]);
