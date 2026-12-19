@@ -249,6 +249,29 @@ describe('POST /occurrences/{id}/events', function () {
         'no body' => [['type' => 'internal_note']],
     ]);
 
+    test('a closed occurrence refuses public replies but takes internal notes', function () {
+        $this->occurrence->forceFill(['status' => 'closed', 'admin_response' => 'Resolvido.'])->save();
+        $url = "/api/v1/occurrences/{$this->occurrence->id}/events";
+
+        asSyndic()->postJson($url, ['type' => 'public_reply', 'body' => 'Mais uma coisa.', 'notify_resident' => true])
+            ->assertUnprocessable();
+        patchOccurrence(['status' => 'closed', 'admin_response' => 'Mais uma coisa.', 'notify_resident' => true])
+            ->assertUnprocessable();
+        // The inbox sends the previous answer back on every save.
+        patchOccurrence(['status' => 'closed', 'admin_response' => 'Resolvido.'])->assertOk();
+        asSyndic()->postJson($url, ['type' => 'internal_note', 'body' => 'Arquivado.'])->assertCreated();
+
+        expect(eventTypes($this->occurrence))->toBe(['created', 'internal_note'])
+            ->and($this->occurrence->fresh()->admin_response)->toBe('Resolvido.')
+            ->and(MessageLog::count())->toBe(0);
+    });
+
+    test('closing with a final answer still records the reply', function () {
+        patchOccurrence(['status' => 'closed', 'admin_response' => 'Duplicada da OC-1.'])->assertOk();
+
+        expect(eventTypes($this->occurrence))->toBe(['created', 'status_changed', 'public_reply']);
+    });
+
     test('company admin cannot write on an occurrence', function () {
         $user = User::factory()->create();
         Membership::factory()->role(EnumRoleUser::COMPANY_ADMIN)->create([
@@ -304,6 +327,29 @@ describe('append-only', function () {
     test('the database refuses to update an event', function () {
         OccurrenceEvent::query()->update(['body' => 'changed']);
     })->throws(QueryException::class, 'append-only');
+
+    test('clearing the actor does not open a way to rewrite the event', function () {
+        OccurrenceEvent::query()->update(['actor_user_id' => null, 'body' => 'changed']);
+    })->throws(QueryException::class, 'append-only');
+
+    test('hard deleting the author keeps the event without its actor', function () {
+        asSyndic()->postJson("/api/v1/occurrences/{$this->occurrence->id}/events", [
+            'type' => 'internal_note',
+            'body' => 'Chamar zelador.',
+        ])->assertCreated();
+
+        $this->syndic->forceDelete();
+
+        $note = $this->occurrence->events()->where('type', 'internal_note')->sole();
+        expect($note->actor_user_id)->toBeNull()
+            ->and($note->body)->toBe('Chamar zelador.');
+    });
+
+    test('hard deleting the resident removes the occurrence and its events', function () {
+        $this->resident->forceDelete();
+
+        expect(OccurrenceEvent::count())->toBe(0);
+    });
 
     test('events go away with their occurrence', function () {
         $this->occurrence->forceDelete();

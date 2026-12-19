@@ -60,6 +60,7 @@ class OccurrenceService
 
         $reply = DB::transaction(function () use ($occurrence, $data, $actor, $nextStatus, $answer) {
             $this->lock($occurrence);
+            $wasClosed = $occurrence->statusEnum() === OccurrenceStatus::CLOSED;
 
             if ($nextStatus !== $occurrence->statusEnum()) {
                 $this->transition($occurrence, $nextStatus, $actor);
@@ -70,6 +71,8 @@ class OccurrenceService
             }
 
             if ($answer !== '' && $answer !== $occurrence->admin_response) {
+                $this->assertAcceptsReplies($wasClosed);
+
                 return $this->addPublicReply($occurrence, $answer, $actor);
             }
 
@@ -141,6 +144,10 @@ class OccurrenceService
         $event = DB::transaction(function () use ($occurrence, $type, $body, $actor) {
             $this->lock($occurrence);
 
+            if ($type === OccurrenceEventType::PUBLIC_REPLY) {
+                $this->assertAcceptsReplies($occurrence->statusEnum() === OccurrenceStatus::CLOSED);
+            }
+
             return $type === OccurrenceEventType::PUBLIC_REPLY
                 ? $this->addPublicReply($occurrence, $body, $actor)
                 : $this->record($occurrence, OccurrenceEventType::INTERNAL_NOTE, $actor, $body);
@@ -168,6 +175,18 @@ class OccurrenceService
         ]);
 
         return $this->record($occurrence, OccurrenceEventType::PUBLIC_REPLY, $actor, $body);
+    }
+
+    /**
+     * closed is final: no new public reply (nor a message to the resident).
+     * Checked against the status before the request, so closing with a
+     * final answer still works. Internal notes stay allowed.
+     */
+    private function assertAcceptsReplies(bool $closed): void
+    {
+        if ($closed) {
+            throw new UnprocessableEntityHttpException('The occurrence is closed and no longer accepts public replies.');
+        }
     }
 
     private function record(Occurrence $occurrence, OccurrenceEventType $type, ?User $actor, ?string $body = null, array $payload = []): OccurrenceEvent
