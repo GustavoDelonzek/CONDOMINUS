@@ -49,6 +49,7 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
 
         return [
             'phone' => $phone,
+            'jid' => $remoteJid,
             'text' => $text,
         ];
     }

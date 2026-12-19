@@ -28,6 +28,10 @@ return new class extends Migration
             $table->index(['id', 'full_name', 'phone_number']);
         });
 
+        // Only E.164 gets in: "+" and 8 to 15 digits (#38). Normalization
+        // happens in App\Support\Phone; this is the last line of defense.
+        DB::statement("ALTER TABLE users ADD CONSTRAINT users_phone_number_e164 CHECK (phone_number ~ '^\\+[1-9][0-9]{7,14}$')");
+
         Schema::create('password_reset_tokens', function (Blueprint $table) {
             $table->string('email')->primary();
             $table->string('token');

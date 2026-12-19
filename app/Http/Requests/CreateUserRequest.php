@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\Phone;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -18,12 +19,26 @@ class CreateUserRequest extends FormRequest
         return (bool) $this->user()?->is_super_admin;
     }
 
+    /**
+     * Store the phone in E.164 so "(41) 99999-8888" and "+5541999998888"
+     * are the same user (#38). Invalid input is kept as typed and rejected
+     * by the rules below.
+     */
+    protected function prepareForValidation(): void
+    {
+        $phone = $this->input('phone_number');
+
+        if (is_string($phone) && ($e164 = Phone::normalize($phone))) {
+            $this->merge(['phone_number' => $e164]);
+        }
+    }
+
     public function rules(): array
     {
         return [
             'full_name' => 'required',
             'email' => 'required|email|unique:users,email',
-            'phone_number' => 'required|unique:users,phone_number',
+            'phone_number' => ['bail', 'required', 'string', 'phone:INTERNATIONAL', 'unique:users,phone_number'],
             'chat_lid' => ['nullable', 'string', 'unique:users,chat_lid'],
             'password' => [
                 'required',
@@ -55,6 +70,13 @@ class CreateUserRequest extends FormRequest
                         ->whereNull('deleted_at')]
                     : []),
             ],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'phone_number.phone' => 'The phone number is not valid.',
         ];
     }
 }

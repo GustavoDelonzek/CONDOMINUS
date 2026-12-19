@@ -9,6 +9,7 @@ use App\Models\MessageLog;
 use App\Models\Occurrence;
 use App\Models\Reservation;
 use App\Models\User;
+use App\Support\Phone;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -65,7 +66,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
         $session = $this->getSessionData($phone);
 
         if (! $session) {
-            $user = User::where('phone_number', $phone)->first();
+            $user = $this->findUser($phone);
             if (! $user) {
                 $this->reply($phone, 'Olá! Não encontramos o seu número em nosso sistema. Entre em contato com a administração.', $whatsapp);
 
@@ -95,6 +96,25 @@ class ProcessWhatsAppMessage implements ShouldQueue
         $this->currentUserId = $session['user_id'];
         $this->logInbound($phone, $text);
         $this->routeByStep($phone, $text, $session, $whatsapp);
+    }
+
+    /**
+     * Find the resident by the JID seen before, else by the canonical E.164
+     * number, which tolerates JIDs without the ninth digit (#38). The JID is
+     * stored on first contact so the next lookups use it directly.
+     */
+    private function findUser(string $phone): ?User
+    {
+        $jid = $this->messageData['jid'] ?? "{$phone}@s.whatsapp.net";
+
+        $user = User::where('wa_jid', $jid)->first()
+            ?? User::where('phone_number', Phone::fromWhatsApp($jid))->first();
+
+        if ($user && $user->wa_jid !== $jid) {
+            $user->forceFill(['wa_jid' => $jid])->save();
+        }
+
+        return $user;
     }
 
     private function reply(string $phone, string $text, WhatsAppProviderInterface $whatsapp): void
