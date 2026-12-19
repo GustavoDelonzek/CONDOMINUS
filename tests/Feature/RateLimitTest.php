@@ -51,6 +51,31 @@ test('authenticated api routes are throttled', function () {
     $client->getJson('/api/v1/me')->assertTooManyRequests();
 });
 
+test('login with a non-string email returns 422, not 500', function () {
+    $this->postJson('/api/v1/login', ['email' => ['a', 'b'], 'password' => 'password'])
+        ->assertUnprocessable();
+});
+
+test('api throttle is per user: another user on the same ip still works', function () {
+    $userA = User::factory()->create();
+    $userB = User::factory()->create();
+
+    foreach (range(1, 60) as $attempt) {
+        actingAsJwt($userA)->getJson('/api/v1/me')->assertOk();
+    }
+
+    actingAsJwt($userA)->getJson('/api/v1/me')->assertTooManyRequests();
+
+    // The test app reuses the JWT parser and guard (with user A's token)
+    // across requests; reset them as a fresh request would.
+    app()->forgetInstance('tymon.jwt');
+    app('auth')->forgetGuards();
+
+    actingAsJwt($userB)->getJson('/api/v1/me')
+        ->assertOk()
+        ->assertJsonPath('data.id', $userB->id);
+});
+
 test('whatsapp webhook uses its own limiter and is not capped by the api limiter', function () {
     foreach (range(1, 61) as $attempt) {
         $this->postJson('/api/v1/whatsapp/webhook/unknown-instance', [])->assertOk();

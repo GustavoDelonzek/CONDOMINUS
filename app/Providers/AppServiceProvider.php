@@ -50,7 +50,10 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('login', function (Request $request) {
-            $email = Str::lower((string) $request->input('email'));
+            // `email` may be any JSON type here (validation runs later), so only
+            // use it when it is a string to avoid an "Array to string" 500.
+            $email = $request->input('email');
+            $email = is_string($email) ? Str::lower($email) : '';
 
             return [
                 Limit::perMinute(5)->by('login:'.$email.'|'.$request->ip()),
