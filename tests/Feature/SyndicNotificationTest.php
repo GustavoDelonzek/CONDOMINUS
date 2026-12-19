@@ -1,8 +1,12 @@
 <?php
 
+use App\Bot\BotFlow;
+use App\Bot\BotState;
+use App\Bot\ConversationOutcome;
 use App\Enums\MessageStatus;
 use App\Jobs\SendWhatsAppMessages;
 use App\Models\Block;
+use App\Models\BotConversation;
 use App\Models\Condominium;
 use App\Models\Membership;
 use App\Models\MessageLog;
@@ -16,7 +20,8 @@ use Illuminate\Support\Facades\Queue;
 
 /*
 |--------------------------------------------------------------------------
-| The syndic is told of new occurrences (#51)
+| The syndic is told of new occurrences (#51) and "Falar com o síndico"
+| registers a message instead of promising a live handoff (#12)
 |--------------------------------------------------------------------------
 */
 
@@ -157,6 +162,97 @@ describe('new occurrence (#51)', function () {
         elisaSays('oi', '1', 'Vazamento', 'Água no teto', '2');
 
         expect(syndicTestSentTo('5541933332222'))->toBe([]);
+    });
+});
+
+describe('"Falar com o síndico" (#12)', function () {
+    it('asks for the message, confirms it and registers it with a protocol', function () {
+        elisaSays('oi', '4', 'Quero saber da reforma da fachada');
+
+        expect($this->whatsapp->lastText())
+            ->toContain('Confira sua mensagem ao síndico')
+            ->toContain('Quero saber da reforma da fachada')
+            ->and(Occurrence::count())->toBe(0);
+
+        elisaSays('1');
+
+        $occurrence = Occurrence::sole();
+        expect($occurrence)
+            ->category->value->toBe('service')
+            ->channel->toBe('whatsapp')
+            ->priority->toBe('medium')
+            ->description->toBe('Quero saber da reforma da fachada')
+            ->protocol->toBe('OC-1');
+
+        $toElisa = collect(syndicTestSentTo('5541955554444'))->pluck('text')->all();
+        expect($toElisa[count($toElisa) - 2])->toBe(
+            "Registramos seu pedido *OC-1*.\nO síndico foi avisado e responderá por aqui.\nStatus: Aberta"
+        )
+            ->and(syndicTestSentTo('5541933332222')[0]['text'])
+            ->toStartWith('*Nova mensagem ao síndico OC-1*')
+            ->toContain('Assunto: Atendimento')
+            ->toContain('"Quero saber da reforma da fachada"');
+    });
+
+    it('does not say the syndic was told when no one was', function () {
+        Membership::where('role', 'syndic')->update(['notify_new_occurrences' => false]);
+
+        elisaSays('oi', '4', 'Oi síndico', '1');
+
+        expect(collect(syndicTestSentTo('5541955554444'))->pluck('text')->implode("\n"))
+            ->toContain('Registramos seu pedido *OC-1*.')
+            ->toContain('O síndico verá seu pedido no painel e responderá por aqui.')
+            ->not->toContain('foi avisado');
+    });
+
+    it('goes back to the message from the confirmation, and cancels', function () {
+        elisaSays('oi', '4', 'Primeira versão', 'voltar');
+
+        expect($this->whatsapp->lastText())->toContain('Escreva sua mensagem para o síndico');
+
+        elisaSays('Segunda versão', '2');
+
+        expect(Occurrence::count())->toBe(0)
+            ->and(syndicTestSentTo('5541933332222'))->toBe([])
+            ->and(BotConversation::whereNotNull('ended_at')->sole())
+            ->flow->toBe(BotFlow::HANDOFF)
+            ->outcome->toBe(ConversationOutcome::CANCELLED);
+    });
+
+    it('starts from the global command, also after a task', function () {
+        elisaSays('oi', '3', 'OC-99', 'sindico');
+
+        expect($this->whatsapp->lastText())->toContain('Escreva sua mensagem para o síndico')
+            ->and(BotConversation::open()->sole())
+            ->state->toBe(BotState::SYNDIC_MESSAGE)
+            ->flow->toBe(BotFlow::HANDOFF);
+
+        elisaSays('Barulho de obra fora de hora', '1');
+
+        expect(Occurrence::sole()->category->value)->toBe('service');
+    });
+
+    it('asks again when the command comes while writing the message', function () {
+        elisaSays('oi', '4', 'atendente');
+
+        expect($this->whatsapp->lastText())->toContain('Escreva sua mensagem para o síndico')
+            ->and(BotConversation::sole())
+            ->state->toBe(BotState::SYNDIC_MESSAGE)
+            ->ended_at->toBeNull();
+    });
+
+    it('is for residents with a unit', function () {
+        $porter = User::factory()->create(['phone_number' => '+5541922221111']);
+        Membership::factory()->role(App\Http\Enums\EnumRoleUser::PORTER)->create([
+            'user_id' => $porter->id,
+            'condominium_id' => $this->condo->id,
+        ]);
+
+        sendFromWhatsApp('5541922221111@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
+        sendFromWhatsApp('5541922221111@s.whatsapp.net', '4', $this->condo, $this->whatsapp);
+
+        expect($this->whatsapp->texts()[1])->toContain('exclusiva para moradores')
+            ->and(Occurrence::count())->toBe(0);
     });
 });
 

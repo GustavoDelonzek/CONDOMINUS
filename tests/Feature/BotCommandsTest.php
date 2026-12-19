@@ -122,12 +122,19 @@ describe('voltar', function () {
     });
 });
 
-it('hands over to a person from the middle of a flow', function () {
+it('leaves the flow for a message to the syndic from the middle of it (#12)', function () {
     caioSays('oi', '1', 'Vazamento');
 
-    expect(caioSays('atendente')[0])->toContain('Atendimento Humano')
-        ->and(BotConversation::sole()->outcome->value)->toBe('handoff')
-        ->and(BotConversation::sole()->flow->value)->toBe('occurrence');
+    $replies = caioSays('atendente');
+
+    expect($replies[0])->toBe('Tudo bem, cancelei. Nada foi registrado.')
+        ->and($replies[1])->toContain('Escreva sua mensagem para o síndico')
+        ->and(BotConversation::whereNotNull('ended_at')->sole())
+        ->outcome->value->toBe('handoff')
+        ->flow->value->toBe('occurrence')
+        ->and(BotConversation::open()->sole())
+        ->state->toBe(BotState::SYNDIC_MESSAGE)
+        ->flow->value->toBe('handoff');
 });
 
 it('does not take a command inside a longer text', function () {

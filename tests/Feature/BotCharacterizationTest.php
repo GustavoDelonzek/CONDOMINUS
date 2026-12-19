@@ -56,7 +56,7 @@ it('answers the first message with the main menu', function () {
         ->and($replies[0])->toContain('1 - Registrar Ocorrência')
         ->toContain('2 - Fazer Reserva')
         ->toContain('3 - Consultar Protocolo')
-        ->toContain('4 - Falar com Atendente');
+        ->toContain('4 - Falar com o Síndico');
 });
 
 // #40: category instead of title, and a summary to confirm.
@@ -151,12 +151,18 @@ it('refuses a time slot that overlaps a confirmed reservation', function () {
         ->and(Reservation::count())->toBe(1);
 });
 
-it('hands over to a person and ends the session on option 4', function () {
-    $replies = brunoSays('oi', '4', 'oi');
+// #12: no promise of a live handoff; the message becomes an occurrence.
+it('registers a message to the syndic on option 4, with a protocol', function () {
+    $replies = brunoSays('oi', '4', 'Quando será a próxima assembleia?', '1');
 
-    expect($replies[1])->toContain('Atendimento Humano')
-        // Nobody is notified today (#12); the next message starts over.
-        ->and($replies[2])->toContain('1 - Registrar Ocorrência');
+    expect($replies[1])->toContain('Escreva sua mensagem para o síndico')
+        ->and($replies[2])->toContain('Quando será a próxima assembleia?')
+        ->and($replies[3])->toContain('Registramos seu pedido *OC-1*')
+        ->toContain('Status: Aberta')
+        ->and($replies[4])->toBe('Posso te ajudar com mais alguma coisa? (Sim/Não)')
+        ->and(Occurrence::sole())
+        ->category->value->toBe('service')
+        ->description->toBe('Quando será a próxima assembleia?');
 });
 
 it('says goodbye on "não" and shows the menu again on "sim"', function () {

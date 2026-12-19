@@ -18,5 +18,8 @@ enum BotState: string
     case RESERVATION_DATE = 'reservation_date';
     case RESERVATION_TIME = 'reservation_time';
     case PROTOCOL_QUERY = 'protocol_query';
+    /** "Falar com o síndico" (#12): the message, then its confirmation. */
+    case SYNDIC_MESSAGE = 'syndic_message';
+    case SYNDIC_CONFIRM = 'syndic_confirm';
     case ANYTHING_ELSE = 'anything_else';
 }

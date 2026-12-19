@@ -109,12 +109,13 @@ it('records a cancelled flow', function () {
         ->and(Occurrence::count())->toBe(0);
 });
 
-it('records a handoff', function () {
-    engineAnaSays('oi', '4');
+it('records a message to the syndic as a completed task (#12)', function () {
+    engineAnaSays('oi', '4', 'Preciso falar sobre a garagem', '1');
 
-    expect(BotConversation::sole())
+    expect(BotConversation::whereNotNull('ended_at')->sole())
         ->flow->toBe(BotFlow::HANDOFF)
-        ->outcome->toBe(ConversationOutcome::HANDOFF);
+        ->outcome->toBe(ConversationOutcome::COMPLETED)
+        ->and(engineOpenConversation()->state)->toBe(BotState::ANYTHING_ELSE);
 });
 
 it('records "não" after a task as the end of an empty conversation', function () {

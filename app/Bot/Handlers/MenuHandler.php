@@ -5,7 +5,6 @@ namespace App\Bot\Handlers;
 use App\Bot\BotContext;
 use App\Bot\BotFlow;
 use App\Bot\BotState;
-use App\Bot\ConversationOutcome;
 use App\Bot\Input;
 use App\Bot\Messages;
 use App\Bot\Options;
@@ -23,9 +22,7 @@ class MenuHandler implements StateHandler
             2 => Transition::reply("*Consultar Protocolo*\nInforme o protocolo (exemplo: OC-42 ou RS-17):")
                 ->to(BotState::PROTOCOL_QUERY)
                 ->flow(BotFlow::PROTOCOL),
-            3 => Transition::reply(Messages::HANDOFF)
-                ->flow(BotFlow::HANDOFF)
-                ->end(ConversationOutcome::HANDOFF),
+            3 => self::syndicMessage($conversation),
             default => Transition::reply('Opção inválida. Responda com o número de 1 a 4.', Messages::MENU)->invalid(),
         };
     }
@@ -51,10 +48,25 @@ class MenuHandler implements StateHandler
         );
     }
 
+    /**
+     * Start "Falar com o síndico" (#12) in a conversation with no task yet:
+     * from the menu, or with the global command.
+     */
+    public static function syndicMessage(BotConversation $conversation): Transition
+    {
+        if (! $conversation->unit_id) {
+            return self::residentsOnly('ocorrências');
+        }
+
+        return Transition::reply(SyndicMessageHandler::PROMPT)
+            ->to(BotState::SYNDIC_MESSAGE, [])
+            ->flow(BotFlow::HANDOFF);
+    }
+
     private function occurrence(BotConversation $conversation): Transition
     {
         if (! $conversation->unit_id) {
-            return $this->residentsOnly('ocorrências');
+            return self::residentsOnly('ocorrências');
         }
 
         return Transition::reply(OccurrenceHandler::categoryPrompt())
@@ -65,7 +77,7 @@ class MenuHandler implements StateHandler
     private function reservation(BotConversation $conversation): Transition
     {
         if (! $conversation->unit_id) {
-            return $this->residentsOnly('reservas');
+            return self::residentsOnly('reservas');
         }
 
         $areas = CommonArea::where('condominium_id', $conversation->condominium_id)
@@ -84,7 +96,7 @@ class MenuHandler implements StateHandler
             ->flow(BotFlow::RESERVATION);
     }
 
-    private function residentsOnly(string $what): Transition
+    public static function residentsOnly(string $what): Transition
     {
         return Transition::reply(
             "Essa opção é exclusiva para moradores vinculados a uma unidade. Como síndico, use o painel administrativo para gerenciar {$what}.",
