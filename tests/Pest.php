@@ -79,5 +79,5 @@ function sendFromWhatsApp(string $jid, string $text, Condominium $condo, WhatsAp
 {
     $phone = explode('@', $jid)[0];
     (new ProcessWhatsAppMessage(['phone' => $phone, 'jid' => $jid, 'text' => $text], $condo->id, 'test'))
-        ->handle($whatsapp);
+        ->handle();
 }

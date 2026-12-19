@@ -10,7 +10,13 @@ enum ConversationOutcome: string
     /** The task was done: occurrence or reservation registered, protocol answered. */
     case COMPLETED = 'completed';
 
-    /** The resident typed "cancelar", "sair" or "menu". */
+    /** A rule refused the task, e.g. the monthly reservation limit. */
+    case REFUSED = 'refused';
+
+    /**
+     * The resident gave up: "cancelar", "sair" or "menu" in a flow, or
+     * "não" to "anything else?" in a conversation with no task.
+     */
     case CANCELLED = 'cancelled';
 
     /** No message for 30 minutes. */
