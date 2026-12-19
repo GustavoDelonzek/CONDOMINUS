@@ -115,6 +115,21 @@ class FakeWhatsAppProvider implements WhatsAppProviderInterface
         return null;
     }
 
+    /** The bot's own number, as getConnectedJid() returns it; null when none is connected. */
+    public ?string $connectedJid = null;
+
+    /** When set, getConnectedJid() throws it, as a provider failure. */
+    public ?Throwable $connectedJidFailure = null;
+
+    public function getConnectedJid(string $instance): ?string
+    {
+        if ($this->connectedJidFailure) {
+            throw $this->connectedJidFailure;
+        }
+
+        return $this->connectedJid;
+    }
+
     /** @var array<string, array{url: string, headers: array}> webhooks set, by instance */
     public array $webhooks = [];
 

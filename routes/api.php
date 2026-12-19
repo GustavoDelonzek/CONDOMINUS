@@ -6,6 +6,7 @@ use App\Http\Controllers\CommonAreaController;
 use App\Http\Controllers\CondominiumController;
 use App\Http\Controllers\OccurrenceController;
 use App\Http\Controllers\ReservationController;
+use App\Http\Controllers\ResidentController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\WhatsAppController;
 use App\Http\Controllers\WhatsAppInstanceController;
@@ -50,6 +51,11 @@ Route::prefix('v1')->middleware([
 
             Route::apiResource('units', UnitController::class);
 
+            // Residents and porters (#15): {resident} is a membership; DELETE deactivates.
+            Route::post('residents/import/preview', [ResidentController::class, 'importPreview']);
+            Route::post('residents/import/commit', [ResidentController::class, 'importCommit']);
+            Route::apiResource('residents', ResidentController::class);
+
             Route::apiResource('common-areas', CommonAreaController::class);
             Route::get('common-areas/{common_area}/availability', [CommonAreaController::class, 'availability']);
             Route::post('common-areas/{common_area}/blocks', [ReservationController::class, 'block']);
@@ -67,6 +73,8 @@ Route::prefix('v1')->middleware([
 
             Route::get('whatsapp/instance', [WhatsAppInstanceController::class, 'show']);
             Route::post('whatsapp/instance', [WhatsAppInstanceController::class, 'connect']);
+            // wa.me link of the bot, for the poster's QR code (#44).
+            Route::get('whatsapp/invite-link', [WhatsAppInstanceController::class, 'inviteLink']);
             Route::get('whatsapp/messages', [WhatsAppInstanceController::class, 'messages'])
                 ->middleware(RequireRole::using(EnumRoleUser::SYNDIC));
         });

@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use libphonenumber\PhoneNumberType;
 use Propaganistas\LaravelPhone\PhoneNumber;
 use Throwable;
 
@@ -31,6 +32,62 @@ final class Phone
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Whether a valid number may be a mobile (#15). A landline is accepted
+     * (WhatsApp Business works on one), but the syndic gets a warning.
+     */
+    public static function isMobile(string $e164): bool
+    {
+        try {
+            return in_array((new PhoneNumber($e164))->getType(), [
+                PhoneNumberType::MOBILE,
+                PhoneNumberType::FIXED_LINE_OR_MOBILE,
+            ], true);
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * An E.164 number for listings, with only the area code and the last
+     * four digits visible (#15): "+5511987651234" → "+55 11 9****-1234".
+     * The full number is shown only in the detail of the resident.
+     */
+    public static function mask(?string $e164): ?string
+    {
+        if ($e164 === null || $e164 === '') {
+            return null;
+        }
+
+        $digits = preg_replace('/\D/', '', $e164);
+
+        // Brazil: area code, then a mobile (9 + 8 digits) or a landline (8 digits).
+        if (preg_match('/^55(\d{2})(9?)\d{4}(\d{4})$/', $digits, $m)) {
+            return "+55 {$m[1]} {$m[2]}****-{$m[3]}";
+        }
+
+        $visible = substr($digits, -4);
+
+        return '+'.str_repeat('*', max(strlen($digits) - 4, 0)).$visible;
+    }
+
+    /**
+     * Mask every phone number found in a free text (#6), for the application
+     * logs: Brazilian numbers with or without "+" (as in a WhatsApp JID,
+     * "5541999998888@s.whatsapp.net"), any other E.164 number with "+" and
+     * any number in a WhatsApp JID ("351912345678@s.whatsapp.net").
+     * Digits glued to letters or to a "-" (an id, a UUID) are left alone;
+     * after a "_" ("user_5541999998888") they are masked.
+     */
+    public static function maskInText(string $text): string
+    {
+        return preg_replace_callback(
+            '/(?<![A-Za-z0-9+-])(?:\+?55\d{10,11}|\+\d{10,15}|\d{10,15}(?=(?::\d+)?@s\.whatsapp\.net))(?!\d)/',
+            fn (array $m) => self::mask($m[0]),
+            $text,
+        ) ?? $text;
     }
 
     /**

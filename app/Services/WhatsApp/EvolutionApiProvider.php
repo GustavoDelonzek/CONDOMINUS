@@ -239,6 +239,26 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
         return data_get($response->json(), 'base64');
     }
 
+    public function getConnectedJid(string $instance): ?string
+    {
+        $url = config('whatsapp.evolution.url');
+        $apiKey = config('whatsapp.evolution.key');
+
+        $response = Http::withHeaders(['apikey' => $apiKey])
+            ->get("{$url}/instance/fetchInstances", ['instanceName' => $instance])
+            ->throw();
+
+        // The filter is not trusted: another condominium's bot must never be
+        // returned. Evolution v2 lists instances with "name"/"ownerJid"; v1
+        // had "instance.instanceName"/"instance.owner".
+        $item = collect((array) $response->json())->first(fn ($item) => is_array($item)
+            && (data_get($item, 'name') ?? data_get($item, 'instance.instanceName')) === $instance);
+
+        $jid = data_get($item, 'ownerJid') ?? data_get($item, 'instance.owner');
+
+        return is_string($jid) && $jid !== '' ? $jid : null;
+    }
+
     public function setWebhook(string $instance, string $url, array $headers = []): void
     {
         $baseUrl = config('whatsapp.evolution.url');

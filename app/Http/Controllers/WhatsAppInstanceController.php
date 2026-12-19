@@ -14,8 +14,7 @@ class WhatsAppInstanceController extends Controller
 {
     public function __construct(
         private readonly WhatsAppInstanceService $whatsAppInstanceService
-    ) {
-    }
+    ) {}
 
     public function show(WhatsAppInstanceRequest $request): JsonResponse
     {
@@ -30,6 +29,14 @@ class WhatsAppInstanceController extends Controller
         $condominium = Condominium::findOrFail($membership->condominium_id);
 
         return response()->json($this->whatsAppInstanceService->connect($membership, $condominium));
+    }
+
+    /**
+     * The wa.me link of the condominium's bot, for the QR poster (#44).
+     */
+    public function inviteLink(WhatsAppInstanceRequest $request): JsonResponse
+    {
+        return response()->json($this->whatsAppInstanceService->inviteLink($request->validated()['membership']));
     }
 
     public function messages(FilterMessageLogRequest $request): AnonymousResourceCollection

@@ -54,7 +54,7 @@ class UnitChoiceHandler implements StateHandler
      * @param  list<string>  $unitIds
      * @return list<string>
      */
-    private static function labels(array $unitIds): array
+    public static function labels(array $unitIds): array
     {
         $units = Unit::with('block')->whereIn('id', $unitIds)->get()->keyBy('id');
 

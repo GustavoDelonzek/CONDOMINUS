@@ -8,6 +8,13 @@ namespace App\Bot;
 enum BotState: string
 {
     case MENU = 'menu';
+    /**
+     * First contact (#44): "Você é da unidade X?" before the bot uses any
+     * name. Leads to PRIVACY_NOTICE, or ends the conversation on "não".
+     */
+    case UNIT_CONFIRM = 'unit_confirm';
+    /** The privacy notice (#6), until the resident acknowledges it. */
+    case PRIVACY_NOTICE = 'privacy_notice';
     case UNIT_CHOICE = 'unit_choice';
     case OCCURRENCE_CATEGORY = 'occurrence_category';
     case OCCURRENCE_DESCRIPTION = 'occurrence_description';

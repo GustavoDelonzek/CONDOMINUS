@@ -6,6 +6,7 @@ use App\Contracts\WhatsAppProviderInterface;
 use App\Enums\MessageStatus;
 use App\Models\MessageLog;
 use App\Services\WhatsApp\OutgoingMessage;
+use App\Support\Phone;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -89,7 +90,8 @@ class SendWhatsAppMessages implements ShouldQueue
     {
         Log::error('WhatsApp messages not sent', [
             'instance' => $this->instance,
-            'to' => array_values(array_unique(array_map(fn (OutgoingMessage $m) => $m->to, $this->messages))),
+            // Masked (#6): the logs never keep a full number.
+            'to' => array_values(array_unique(array_map(fn (OutgoingMessage $m) => Phone::mask($m->to), $this->messages))),
             'error' => $e?->getMessage(),
         ]);
 

@@ -1,5 +1,6 @@
 <?php
 
+use App\Logging\MaskPhoneNumbers;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Handler\SyslogUdpHandler;
@@ -59,6 +60,7 @@ return [
         ],
 
         'single' => [
+            'tap' => [MaskPhoneNumbers::class],
             'driver' => 'single',
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
@@ -66,6 +68,7 @@ return [
         ],
 
         'daily' => [
+            'tap' => [MaskPhoneNumbers::class],
             'driver' => 'daily',
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
@@ -74,6 +77,7 @@ return [
         ],
 
         'slack' => [
+            'tap' => [MaskPhoneNumbers::class],
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),
             'username' => env('LOG_SLACK_USERNAME', 'Laravel Log'),
@@ -83,6 +87,7 @@ return [
         ],
 
         'papertrail' => [
+            'tap' => [MaskPhoneNumbers::class],
             'driver' => 'monolog',
             'level' => env('LOG_LEVEL', 'debug'),
             'handler' => env('LOG_PAPERTRAIL_HANDLER', SyslogUdpHandler::class),
@@ -95,6 +100,7 @@ return [
         ],
 
         'stderr' => [
+            'tap' => [MaskPhoneNumbers::class],
             'driver' => 'monolog',
             'level' => env('LOG_LEVEL', 'debug'),
             'handler' => StreamHandler::class,
@@ -106,6 +112,7 @@ return [
         ],
 
         'syslog' => [
+            'tap' => [MaskPhoneNumbers::class],
             'driver' => 'syslog',
             'level' => env('LOG_LEVEL', 'debug'),
             'facility' => env('LOG_SYSLOG_FACILITY', LOG_USER),
@@ -113,6 +120,7 @@ return [
         ],
 
         'errorlog' => [
+            'tap' => [MaskPhoneNumbers::class],
             'driver' => 'errorlog',
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,

@@ -4,6 +4,7 @@ namespace App\Http\Services;
 
 use App\Models\Membership;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -41,11 +42,15 @@ class AuthService
         /** @var User $user */
         $user = auth('api')->user();
 
-        return $user->load([
-            'memberships' => fn ($query) => $query->where('is_active', true),
+        $user->load([
+            'memberships' => fn ($query) => $query->where('is_active', true)->managementFirst(),
             'memberships.condominium',
             'memberships.unit',
         ]);
+
+        // One membership per condominium, the one CheckMembership uses: a
+        // syndic who is also a resident there gets the syndic link (#15).
+        return $user->setRelation('memberships', $user->memberships->unique('condominium_id')->values());
     }
 
     public function registerUser(array $data): User
@@ -65,6 +70,13 @@ class AuthService
                 'notify_new_occurrences' => (bool) ($data['notify_new_occurrences'] ?? true),
             ]);
             DB::commit();
+        } catch (UniqueConstraintViolationException) {
+            DB::rollBack();
+
+            // memberships_unique_active: one active link per person, condominium and unit (#15).
+            throw ValidationException::withMessages([
+                'phone_number' => 'Esta pessoa já tem um vínculo ativo neste condomínio e unidade.',
+            ]);
         } catch (\Exception $e) {
             DB::rollBack();
             throw $e;

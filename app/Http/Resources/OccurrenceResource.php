@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\Phone;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -53,7 +54,8 @@ class OccurrenceResource extends JsonResource
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user->id,
                 'full_name' => $this->user->full_name,
-                'phone_number' => $this->user->phone_number,
+                // Masked (#6): the full number is only in the resident's detail.
+                'phone_masked' => Phone::mask($this->user->phone_number),
                 'email' => $this->user->email,
             ]),
             'occurrence_media' => $this->whenLoaded('occurrenceMedias', fn () => $this->occurrenceMedias->map(fn ($media) => [

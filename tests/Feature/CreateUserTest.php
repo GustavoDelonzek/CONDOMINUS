@@ -219,3 +219,16 @@ test('is_super_admin cannot be mass assigned', function () {
 
     expect($user->fresh()->is_super_admin)->toBeFalse();
 });
+
+test('a second active link for the same person and unit returns 422, not 500', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $payload = createUserPayload(['condominium_id' => $this->condo->id]);
+
+    actingAsJwt($admin)->postJson('/api/v1/user/create', $payload)->assertSuccessful();
+    actingAsJwt($admin)
+        ->postJson('/api/v1/user/create', array_merge($payload, ['role' => EnumRoleUser::PORTER->value]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('phone_number');
+
+    expect(Membership::where('condominium_id', $this->condo->id)->count())->toBe(1);
+});

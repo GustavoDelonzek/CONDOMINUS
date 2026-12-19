@@ -50,3 +50,36 @@ it('gives the same number for the typed and the WhatsApp forms', function () {
     expect(Phone::fromWhatsApp('554199998888@s.whatsapp.net'))
         ->toBe(Phone::normalize('(41) 99999-8888'));
 });
+
+it('masks numbers for listings', function (?string $e164, ?string $masked) {
+    expect(Phone::mask($e164))->toBe($masked);
+})->with([
+    'mobile' => ['+5511987651234', '+55 11 9****-1234'],
+    'landline' => ['+554133334444', '+55 41 ****-4444'],
+    'foreign' => ['+351912345678', '+********5678'],
+    'none' => [null, null],
+]);
+
+it('masks phone numbers inside a text, for the logs (#6)', function (string $text, string $masked) {
+    expect(Phone::maskInText($text))->toBe($masked);
+})->with([
+    'e164' => ['para +5541999998888 falhou', 'para +55 41 9****-8888 falhou'],
+    'jid' => ['5541999998888@s.whatsapp.net', '+55 41 9****-8888@s.whatsapp.net'],
+    'jid without the ninth digit' => ['554199998888@s.whatsapp.net', '+55 41 ****-8888@s.whatsapp.net'],
+    'in json' => ['{"to":"+5511987654321"}', '{"to":"+55 11 9****-4321"}'],
+    'foreign e164' => ['+351912345678', '+********5678'],
+    'two numbers' => ['+5541999998888 e +5511987654321', '+55 41 9****-8888 e +55 11 9****-4321'],
+    'foreign jid' => ['351912345678@s.whatsapp.net', '+********5678@s.whatsapp.net'],
+    'foreign jid with device' => ['351912345678:12@s.whatsapp.net', '+********5678:12@s.whatsapp.net'],
+    'after an underscore' => ['user_5541999998888', 'user_+55 41 9****-8888'],
+]);
+
+it('leaves ids, dates and short numbers alone', function (string $text) {
+    expect(Phone::maskInText($text))->toBe($text);
+})->with([
+    'uuid' => ['019b1234-5541-7000-8000-554199998888'],
+    'protocol' => ['OC-2026-000123'],
+    'date' => ['2026-12-19 10:00:00'],
+    'longer digit run' => ['55419999988881234'],
+    'glued to letters' => ['id5541999998888'],
+]);

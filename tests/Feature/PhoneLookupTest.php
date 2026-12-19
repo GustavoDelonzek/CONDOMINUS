@@ -27,7 +27,7 @@ it('finds the resident when the JID lacks the ninth digit', function () {
 
     expect($whatsapp->sent)->not->toBeEmpty()
         ->and($whatsapp->sent[0]['to'])->toBe('554199998888')
-        ->and($whatsapp->sent[0]['text'])->not->toContain('Não encontramos');
+        ->and($whatsapp->sent[0]['text'])->not->toContain('Não encontrei seu número');
 });
 
 it('stores the JID on first contact', function () {
@@ -42,7 +42,7 @@ it('finds the resident by the stored JID even if it no longer matches the phone'
 
     sendFromWhatsApp('5541000000000@s.whatsapp.net', 'oi', $this->condo, $whatsapp);
 
-    expect($whatsapp->sent[0]['text'])->not->toContain('Não encontramos');
+    expect($whatsapp->sent[0]['text'])->not->toContain('Não encontrei seu número');
 });
 
 it('still answers unknown numbers with the not-found message', function () {
@@ -50,7 +50,7 @@ it('still answers unknown numbers with the not-found message', function () {
 
     sendFromWhatsApp('5521900001111@s.whatsapp.net', 'oi', $this->condo, $whatsapp);
 
-    expect($whatsapp->sent[0]['text'])->toContain('Não encontramos');
+    expect($whatsapp->sent[0]['text'])->toContain('Não encontrei seu número');
 });
 
 it('stores phones typed with a mask in E.164', function () {

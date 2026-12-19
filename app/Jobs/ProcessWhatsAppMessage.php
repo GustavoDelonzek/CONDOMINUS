@@ -125,8 +125,17 @@ class ProcessWhatsAppMessage implements ShouldQueue
             ->where('is_active', true)
             ->get();
 
+        // No name in these answers: the number may not be the person's (#44).
         if ($memberships->isEmpty()) {
-            $this->reply($phone, Messages::noMembership($user->full_name));
+            $this->reply($phone, Messages::NO_MEMBERSHIP);
+
+            return;
+        }
+
+        // Links the person said are not theirs wait for the syndic (#44).
+        $memberships = $memberships->whereNull('unit_disputed_at')->values();
+        if ($memberships->isEmpty()) {
+            $this->reply($phone, Messages::UNIT_DISPUTED);
 
             return;
         }

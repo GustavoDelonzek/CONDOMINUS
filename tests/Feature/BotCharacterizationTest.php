@@ -230,7 +230,8 @@ it('goes back to the menu from the middle of a flow on "sair"', function () {
 it('tells an unknown number to contact the administration, without logging', function () {
     sendFromWhatsApp('5521911112222@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
 
-    expect($this->whatsapp->lastText())->toBe('Olá! Não encontramos o seu número em nosso sistema. Entre em contato com a administração.')
+    // #44: points to the syndic, with no data.
+    expect($this->whatsapp->lastText())->toBe('Olá! Não encontrei seu número no cadastro deste condomínio. Peça ao síndico ou à administração para cadastrar você.')
         ->and(MessageLog::count())->toBe(0);
 });
 
@@ -240,7 +241,9 @@ it('tells a user without an active membership here to contact the syndic', funct
 
     sendFromWhatsApp('5541955554444@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
 
-    expect($this->whatsapp->lastText())->toContain('Olá, Carla! Você não tem nenhum vínculo ativo neste condomínio');
+    // #44: no name, the number may be another person's.
+    expect($this->whatsapp->lastText())->toBe('Olá! Seu número não tem cadastro ativo neste condomínio. Fale com o síndico ou com a administração.')
+        ->not->toContain('Carla');
 });
 
 it('keeps the resident options away from a syndic without a unit', function () {
