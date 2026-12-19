@@ -6,24 +6,20 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('condominiums', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->string('name');
             $table->text('address_full');
+            // Fuso IANA usado para converter datas na entrada e na saída (#37).
+            $table->string('timezone')->default('America/Sao_Paulo');
             $table->jsonb('settings')->nullable();
-            $table->softDeletes();
-            $table->timestamps();
+            $table->softDeletesTz();
+            $table->timestampsTz();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('condominiums');

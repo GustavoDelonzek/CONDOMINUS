@@ -3,10 +3,12 @@
 namespace App\Providers;
 
 use App\Contracts\WhatsAppProviderInterface;
+use App\Database\PostgresConnection;
 use App\Enums\WhatsAppProvider;
 use App\Services\WhatsApp\EvolutionApiProvider;
 use App\Services\WhatsApp\ZApiProvider;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -19,6 +21,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Keep the UTC offset when writing dates to timestamptz columns (#37).
+        Connection::resolverFor('pgsql', fn ($pdo, $database, $prefix, $config) => new PostgresConnection($pdo, $database, $prefix, $config));
+
         $this->app->bind(WhatsAppProviderInterface::class, function ($app) {
             $provider = WhatsAppProvider::tryFrom(config('whatsapp.provider'));
 

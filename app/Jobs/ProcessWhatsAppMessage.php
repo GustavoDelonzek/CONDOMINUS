@@ -3,45 +3,52 @@
 namespace App\Jobs;
 
 use App\Contracts\WhatsAppProviderInterface;
-use App\Models\User;
+use App\Models\CommonArea;
 use App\Models\Membership;
 use App\Models\MessageLog;
 use App\Models\Occurrence;
 use App\Models\Reservation;
-use App\Models\CommonArea;
+use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Redis;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Carbon\Carbon;
 
 class ProcessWhatsAppMessage implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     private $sessionTtl = 86400;
+
     private ?string $currentUserId = null;
 
     const STEP_MAIN_MENU = 'MAIN_MENU';
+
     const STEP_OCCURRENCE_TITLE = 'OCCURRENCE_TITLE';
+
     const STEP_OCCURRENCE_DESC = 'OCCURRENCE_DESC';
+
     const STEP_OCCURRENCE_PHOTO = 'OCCURRENCE_PHOTO';
+
     const STEP_RESERVATION_AREA = 'RESERVATION_AREA';
+
     const STEP_RESERVATION_DATE = 'RESERVATION_DATE';
+
     const STEP_RESERVATION_TIME = 'RESERVATION_TIME';
+
     const STEP_PROTOCOL_SEARCH = 'PROTOCOL_SEARCH';
+
     const STEP_ASK_ANYTHING_ELSE = 'ASK_ANYTHING_ELSE';
 
     public function __construct(
         private readonly array $messageData,
         private readonly string $condominiumId,
         private readonly string $instanceName,
-    ) {
-    }
+    ) {}
 
     public function handle(WhatsAppProviderInterface $whatsapp): void
     {
@@ -51,15 +58,17 @@ class ProcessWhatsAppMessage implements ShouldQueue
         if (in_array(strtolower($text), ['0', 'cancelar', 'sair'])) {
             $this->resetSession($phone);
             $this->sendMainMenu($phone, $whatsapp);
+
             return;
         }
 
         $session = $this->getSessionData($phone);
 
-        if (!$session) {
+        if (! $session) {
             $user = User::where('phone_number', $phone)->first();
-            if (!$user) {
-                $this->reply($phone, "Olá! Não encontramos o seu número em nosso sistema. Entre em contato com a administração.", $whatsapp);
+            if (! $user) {
+                $this->reply($phone, 'Olá! Não encontramos o seu número em nosso sistema. Entre em contato com a administração.', $whatsapp);
+
                 return;
             }
 
@@ -69,15 +78,17 @@ class ProcessWhatsAppMessage implements ShouldQueue
                 ->where('condominium_id', $this->condominiumId)
                 ->where('is_active', true)
                 ->first();
-            if (!$membership) {
+            if (! $membership) {
                 $this->logInbound($phone, $text);
                 $this->reply($phone, "Olá, {$user->full_name}! Você não tem nenhum vínculo ativo neste condomínio. Entre em contato com o síndico.", $whatsapp);
+
                 return;
             }
 
             $this->logInbound($phone, $text);
             $session = $this->initSession($phone, $user, $membership);
             $this->sendMainMenu($phone, $whatsapp);
+
             return;
         }
 
@@ -103,7 +114,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
 
     private function logInbound(string $phone, string $text): void
     {
-        if (!$this->currentUserId) {
+        if (! $this->currentUserId) {
             return;
         }
 
@@ -112,6 +123,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
             'user_id' => $this->currentUserId,
             'phone_number' => $phone,
             'direction' => 'inbound',
+            'status' => 'received',
             'content' => $text,
         ]);
     }
@@ -149,7 +161,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
         switch ($text) {
             case '1':
                 if (empty($session['unit_id'])) {
-                    $this->reply($phone, "Essa opção é exclusiva para moradores vinculados a uma unidade. Como síndico, use o painel administrativo para gerenciar ocorrências.", $whatsapp);
+                    $this->reply($phone, 'Essa opção é exclusiva para moradores vinculados a uma unidade. Como síndico, use o painel administrativo para gerenciar ocorrências.', $whatsapp);
                     $this->sendMainMenu($phone, $whatsapp);
                     break;
                 }
@@ -158,20 +170,21 @@ class ProcessWhatsAppMessage implements ShouldQueue
                 break;
             case '2':
                 if (empty($session['unit_id'])) {
-                    $this->reply($phone, "Essa opção é exclusiva para moradores vinculados a uma unidade. Como síndico, use o painel administrativo para gerenciar reservas.", $whatsapp);
+                    $this->reply($phone, 'Essa opção é exclusiva para moradores vinculados a uma unidade. Como síndico, use o painel administrativo para gerenciar reservas.', $whatsapp);
                     $this->sendMainMenu($phone, $whatsapp);
                     break;
                 }
                 $areas = CommonArea::where('condominium_id', $session['condominium_id'])->where('is_active', true)->get();
                 if ($areas->isEmpty()) {
-                    $this->reply($phone, "Não há áreas comuns disponíveis para reserva neste condomínio.", $whatsapp);
+                    $this->reply($phone, 'Não há áreas comuns disponíveis para reserva neste condomínio.', $whatsapp);
                     $this->sendMainMenu($phone, $whatsapp);
+
                     return;
                 }
 
                 $menu = "*Nova Reserva*\nSelecione a área desejada:\n";
                 foreach ($areas as $index => $area) {
-                    $menu .= ($index + 1) . " - {$area->name}\n";
+                    $menu .= ($index + 1)." - {$area->name}\n";
                 }
                 $this->updateStep($phone, self::STEP_RESERVATION_AREA, ['available_areas' => $areas->pluck('id')->toArray()]);
                 $this->reply($phone, $menu, $whatsapp);
@@ -198,7 +211,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
         if ($session['step'] === self::STEP_OCCURRENCE_TITLE) {
             $formData['title'] = $text;
             $this->updateStep($phone, self::STEP_OCCURRENCE_DESC, $formData);
-            $this->reply($phone, "Agora, descreva o que aconteceu em detalhes:", $whatsapp);
+            $this->reply($phone, 'Agora, descreva o que aconteceu em detalhes:', $whatsapp);
         } elseif ($session['step'] === self::STEP_OCCURRENCE_DESC) {
             $formData['description'] = $text;
             $this->updateStep($phone, self::STEP_OCCURRENCE_PHOTO, $formData);
@@ -209,8 +222,9 @@ class ProcessWhatsAppMessage implements ShouldQueue
                 'user_id' => $session['user_id'],
                 'unit_id' => $session['unit_id'],
                 'category' => 'WhatsApp',
-                'description' => "[{$formData['title']}] " . $formData['description'],
-                'status' => 'open'
+                'channel' => 'whatsapp',
+                'description' => "[{$formData['title']}] ".$formData['description'],
+                'status' => 'open',
             ]);
 
             $this->reply($phone, "Ocorrência registrada com sucesso!\n*Protocolo:* #{$occurrence->id}\n\nAguarde o retorno da administração.", $whatsapp);
@@ -223,28 +237,30 @@ class ProcessWhatsAppMessage implements ShouldQueue
         $formData = json_decode($session['form_data'] ?? '{}', true);
 
         if ($session['step'] === self::STEP_RESERVATION_AREA) {
-            $index = (int)$text - 1;
+            $index = (int) $text - 1;
             if (isset($formData['available_areas'][$index])) {
                 $formData['common_area_id'] = $formData['available_areas'][$index];
                 $this->updateStep($phone, self::STEP_RESERVATION_DATE, $formData);
-                $this->reply($phone, "Qual dia você quer reservar? (Formato: DD/MM/AAAA):", $whatsapp);
+                $this->reply($phone, 'Qual dia você quer reservar? (Formato: DD/MM/AAAA):', $whatsapp);
             } else {
-                $this->reply($phone, "Opção inválida. Selecione um número da lista.", $whatsapp);
+                $this->reply($phone, 'Opção inválida. Selecione um número da lista.', $whatsapp);
             }
         } elseif ($session['step'] === self::STEP_RESERVATION_DATE) {
             try {
                 $date = Carbon::createFromFormat('d/m/Y', $text);
-                if ($date->isPast()) throw new \Exception();
+                if ($date->isPast()) {
+                    throw new \Exception;
+                }
 
                 $formData['date'] = $date->format('Y-m-d');
                 $this->updateStep($phone, self::STEP_RESERVATION_TIME, $formData);
-                $this->reply($phone, "Qual o horário de início? (Exemplo: 14:00):", $whatsapp);
+                $this->reply($phone, 'Qual o horário de início? (Exemplo: 14:00):', $whatsapp);
             } catch (\Exception $e) {
-                $this->reply($phone, "Data inválida ou no passado. Use o formato DD/MM/AAAA.", $whatsapp);
+                $this->reply($phone, 'Data inválida ou no passado. Use o formato DD/MM/AAAA.', $whatsapp);
             }
         } elseif ($session['step'] === self::STEP_RESERVATION_TIME) {
             try {
-                $startTime = Carbon::parse($formData['date'] . ' ' . $text);
+                $startTime = Carbon::parse($formData['date'].' '.$text);
                 $commonArea = CommonArea::find($formData['common_area_id']);
                 $rules = $commonArea->booking_rules ?? [];
 
@@ -256,17 +272,19 @@ class ProcessWhatsAppMessage implements ShouldQueue
                 if ($minAdvanceHours && $hoursUntilStart < $minAdvanceHours) {
                     $this->reply($phone, "Essa reserva precisa ser feita com pelo menos {$minAdvanceHours}h de antecedência. Escolha outra data ou horário.", $whatsapp);
                     $this->updateStep($phone, self::STEP_RESERVATION_DATE, $formData);
+
                     return;
                 }
 
                 $opensAt = data_get($rules, 'opens_at');
                 $closesAt = data_get($rules, 'closes_at');
                 if ($opensAt && $closesAt) {
-                    $dayOpen = Carbon::parse($formData['date'] . ' ' . $opensAt);
-                    $dayClose = Carbon::parse($formData['date'] . ' ' . $closesAt);
+                    $dayOpen = Carbon::parse($formData['date'].' '.$opensAt);
+                    $dayClose = Carbon::parse($formData['date'].' '.$closesAt);
                     if ($dayClose->gt($dayOpen) && ($startTime->lt($dayOpen) || $endTime->gt($dayClose))) {
                         $this->reply($phone, "Esse espaço funciona das {$opensAt} às {$closesAt}. Escolha um horário dentro desse intervalo.", $whatsapp);
                         $this->updateStep($phone, self::STEP_RESERVATION_DATE, $formData);
+
                         return;
                     }
                 }
@@ -281,6 +299,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
                     if ($countThisMonth >= $maxPerMonth) {
                         $this->reply($phone, "Você já atingiu o limite de {$maxPerMonth} reserva(s) por mês para esta unidade neste espaço.", $whatsapp);
                         $this->askAnythingElse($phone, $whatsapp);
+
                         return;
                     }
                 }
@@ -289,11 +308,11 @@ class ProcessWhatsAppMessage implements ShouldQueue
                     ->where('status', 'confirmed')
                     ->where(function ($q) use ($startTime, $endTime) {
                         $q->whereBetween('start_time', [$startTime, $endTime])
-                          ->orWhereBetween('end_time', [$startTime, $endTime]);
+                            ->orWhereBetween('end_time', [$startTime, $endTime]);
                     })->exists();
 
                 if ($exists) {
-                    $this->reply($phone, "Desculpe, esse horário já está ocupado. Tente outra data ou horário.", $whatsapp);
+                    $this->reply($phone, 'Desculpe, esse horário já está ocupado. Tente outra data ou horário.', $whatsapp);
                     $this->updateStep($phone, self::STEP_RESERVATION_DATE, $formData);
                 } else {
                     $requiresApproval = data_get($rules, 'requires_approval', false);
@@ -305,7 +324,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
                         'common_area_id' => $formData['common_area_id'],
                         'start_time' => $startTime,
                         'end_time' => $endTime,
-                        'status' => $requiresApproval ? 'pending' : 'confirmed'
+                        'status' => $requiresApproval ? 'pending' : 'confirmed',
                     ]);
 
                     $statusMessage = $requiresApproval
@@ -315,7 +334,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
                     $this->askAnythingElse($phone, $whatsapp);
                 }
             } catch (\Exception $e) {
-                $this->reply($phone, "Horário inválido. Exemplo: 19:00", $whatsapp);
+                $this->reply($phone, 'Horário inválido. Exemplo: 19:00', $whatsapp);
             }
         }
     }
@@ -333,11 +352,13 @@ class ProcessWhatsAppMessage implements ShouldQueue
 
         if ($occurrence) {
             $msg = "*Protocolo de Ocorrência #{$id}*\nStatus: {$occurrence->status}\nDescrição: {$occurrence->description}";
-            if ($occurrence->admin_response) $msg .= "\nResposta: {$occurrence->admin_response}";
+            if ($occurrence->admin_response) {
+                $msg .= "\nResposta: {$occurrence->admin_response}";
+            }
         } elseif ($reservation) {
-            $msg = "*Protocolo de Reserva #{$id}*\nStatus: {$reservation->status}\nData: " . $reservation->start_time->format('d/m/Y H:i');
+            $msg = "*Protocolo de Reserva #{$id}*\nStatus: {$reservation->status}\nData: ".$reservation->start_time->format('d/m/Y H:i');
         } else {
-            $msg = "Protocolo não encontrado.";
+            $msg = 'Protocolo não encontrado.';
         }
 
         $this->reply($phone, $msg, $whatsapp);
@@ -347,7 +368,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
     private function askAnythingElse($phone, $whatsapp)
     {
         $this->updateStep($phone, self::STEP_ASK_ANYTHING_ELSE);
-        $this->reply($phone, "Posso te ajudar com mais alguma coisa? (Sim/Não)", $whatsapp);
+        $this->reply($phone, 'Posso te ajudar com mais alguma coisa? (Sim/Não)', $whatsapp);
     }
 
     private function handleAskAnythingElse($phone, $text, $session, $whatsapp)
@@ -357,12 +378,14 @@ class ProcessWhatsAppMessage implements ShouldQueue
         if (in_array($normalized, ['sim', 's', 'yes'])) {
             $this->updateStep($phone, self::STEP_MAIN_MENU);
             $this->sendMainMenu($phone, $whatsapp);
+
             return;
         }
 
         if (in_array($normalized, ['não', 'nao', 'n', 'no'])) {
-            $this->reply($phone, "Tudo certo! Fico à disposição. Até mais 👋", $whatsapp);
+            $this->reply($phone, 'Tudo certo! Fico à disposição. Até mais 👋', $whatsapp);
             $this->resetSession($phone);
+
             return;
         }
 
@@ -382,7 +405,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
             'condominium_id' => $membership->condominium_id,
             'unit_id' => $membership->unit_id,
             'step' => self::STEP_MAIN_MENU,
-            'form_data' => json_encode([])
+            'form_data' => json_encode([]),
         ];
 
         foreach ($data as $key => $value) {
@@ -396,7 +419,8 @@ class ProcessWhatsAppMessage implements ShouldQueue
     private function getSessionData($phone)
     {
         $data = Redis::hgetall("session:{$phone}");
-        return !empty($data) ? $data : null;
+
+        return ! empty($data) ? $data : null;
     }
 
     private function updateStep($phone, $step, $formData = null)

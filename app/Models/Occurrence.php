@@ -19,13 +19,28 @@ class Occurrence extends Model
         'condominium_id',
         'user_id',
         'unit_id',
+        'number',
         'category',
+        'channel',
         'description',
         'status',
         'priority',
         'admin_response',
         'responded_at',
+        'first_response_at',
+        'resolved_at',
+        'closed_at',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'responded_at' => 'datetime',
+            'first_response_at' => 'datetime',
+            'resolved_at' => 'datetime',
+            'closed_at' => 'datetime',
+        ];
+    }
 
     public function condominium(): BelongsTo
     {

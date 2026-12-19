@@ -23,6 +23,10 @@ class Reservation extends Model
         'end_time',
         'status',
         'notes',
+        'number',
+        'decided_at',
+        'decided_by',
+        'decision_reason',
     ];
 
     public function condominium(): BelongsTo

@@ -19,6 +19,7 @@ class Membership extends Model
         'condominium_id',
         'unit_id',
         'role',
+        'relationship',
         'is_active',
     ];
 

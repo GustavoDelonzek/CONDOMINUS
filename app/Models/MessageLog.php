@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class MessageLog extends Model
 {
-    use SoftDeletes, HasUuids;
+    use HasUuids, SoftDeletes;
 
     protected $table = 'message_logs';
 
@@ -18,6 +18,9 @@ class MessageLog extends Model
         'user_id',
         'phone_number',
         'direction',
+        'status',
+        'provider_message_id',
+        'error',
         'content',
         'media_url',
     ];

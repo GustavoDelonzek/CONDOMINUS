@@ -6,9 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('message_logs', function (Blueprint $table) {
@@ -17,17 +14,19 @@ return new class extends Migration
             $table->foreignUuid('condominium_id')->constrained('condominiums')->cascadeOnDelete();
             $table->string('phone_number');
             $table->string('chat_lid')->nullable();
-            $table->string('direction'); //inbound, outbound
+            $table->string('direction'); // inbound, outbound
+            // Envio (#36): queued, sent, failed. Mensagens recebidas ficam como received.
+            $table->string('status')->default('queued');
+            // Id da mensagem no provider; único para deduplicar o webhook (#14).
+            $table->string('provider_message_id')->nullable()->unique();
+            $table->text('error')->nullable();
             $table->text('content');
             $table->text('media_url')->nullable();
-            $table->softDeletes();
-            $table->timestamps();
+            $table->softDeletesTz();
+            $table->timestampsTz();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('message_logs');
