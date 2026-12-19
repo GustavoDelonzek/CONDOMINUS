@@ -19,6 +19,9 @@ final class Transition
 
     public ?BotFlow $flow = null;
 
+    /** Sets the unit the resident speaks for (UNIT_CHOICE). */
+    public ?string $unitId = null;
+
     /** Ends the conversation with this outcome. */
     public ?ConversationOutcome $outcome = null;
 
@@ -55,6 +58,13 @@ final class Transition
     public function withData(array $data): self
     {
         $this->data = $data;
+
+        return $this;
+    }
+
+    public function forUnit(string $unitId): self
+    {
+        $this->unitId = $unitId;
 
         return $this;
     }

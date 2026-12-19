@@ -7,7 +7,6 @@ use App\Models\MessageLog;
 use App\Models\User;
 use App\Models\WhatsappInstance;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\Redis;
 
 /*
 | Webhook authentication (#8) and deduplication of redelivered messages (#14).
@@ -175,7 +174,6 @@ describe('deduplication', function () {
         $fake = fakeWhatsApp();
         $user = User::factory()->create(['phone_number' => '+5541999998888']);
         Membership::factory()->resident()->create(['user_id' => $user->id, 'condominium_id' => $this->condo->id]);
-        Redis::del('session:5541999998888');
 
         postWebhook(evolutionMessage('MSG-9'), $this->secret);
         postWebhook(evolutionMessage('MSG-9'), $this->secret);
@@ -188,7 +186,6 @@ describe('deduplication', function () {
         $fake = fakeWhatsApp();
         $user = User::factory()->create(['phone_number' => '+5541999998888']);
         Membership::factory()->resident()->create(['user_id' => $user->id, 'condominium_id' => $this->condo->id]);
-        Redis::del('session:5541999998888');
         $data = ['phone' => '5541999998888', 'jid' => '5541999998888@s.whatsapp.net', 'text' => 'oi', 'message_id' => 'MSG-3'];
 
         (new ProcessWhatsAppMessage($data, $this->condo->id, 'condo-a'))->handle($fake);
@@ -241,7 +238,6 @@ describe('failure paths', function () {
         $fake = fakeWhatsApp();
         $user = User::factory()->create(['phone_number' => '+5541999998888']);
         Membership::factory()->resident()->create(['user_id' => $user->id, 'condominium_id' => $this->condo->id]);
-        Redis::del('session:5541999998888');
         $message = fn (string $id, string $text) => new ProcessWhatsAppMessage(
             ['phone' => '5541999998888', 'jid' => '5541999998888@s.whatsapp.net', 'text' => $text, 'message_id' => $id],
             $this->condo->id, 'condo-a',

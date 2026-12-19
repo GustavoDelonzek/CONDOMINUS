@@ -13,6 +13,7 @@ use App\Models\Occurrence;
 use App\Models\Reservation;
 use App\Support\LocalDate;
 use App\Support\ProtocolNumber;
+use App\Support\StatusLabel;
 
 /**
  * Look up a protocol typed by the resident (#35). Only the resident's own
@@ -22,6 +23,11 @@ use App\Support\ProtocolNumber;
  */
 class ProtocolHandler implements StateHandler
 {
+    public function back(BotConversation $conversation, BotContext $context): ?Transition
+    {
+        return null;
+    }
+
     public function handle(BotConversation $conversation, Input $input, BotContext $context): Transition
     {
         $parsed = ProtocolNumber::parse($input->text);
@@ -41,14 +47,14 @@ class ProtocolHandler implements StateHandler
 
         $answers = [];
         if ($occurrence) {
-            $msg = "*Ocorrência {$occurrence->protocol}*\nStatus: {$occurrence->status}\nDescrição: {$occurrence->description}";
+            $msg = "*Ocorrência {$occurrence->protocol}*\nStatus: ".StatusLabel::occurrence($occurrence->status)."\nDescrição: {$occurrence->description}";
             if ($occurrence->admin_response) {
                 $msg .= "\nResposta: {$occurrence->admin_response}";
             }
             $answers[] = $msg;
         }
         if ($reservation) {
-            $answers[] = "*Reserva {$reservation->protocol}*\nStatus: {$reservation->status}\nData: "
+            $answers[] = "*Reserva {$reservation->protocol}*\nStatus: ".StatusLabel::reservation($reservation->status)."\nData: "
                 .LocalDate::format($reservation->start_time, $context->timezone());
         }
 

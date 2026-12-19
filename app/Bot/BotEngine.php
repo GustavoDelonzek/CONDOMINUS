@@ -8,9 +8,12 @@ use App\Bot\Handlers\OccurrenceHandler;
 use App\Bot\Handlers\ProtocolHandler;
 use App\Bot\Handlers\ReservationHandler;
 use App\Bot\Handlers\StateHandler;
+use App\Bot\Handlers\UnitChoiceHandler;
 use App\Models\BotConversation;
 use App\Models\Membership;
+use App\Models\Unit;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,34 +28,36 @@ use Illuminate\Support\Facades\DB;
  */
 class BotEngine
 {
-    private const CANCEL = ['0', 'cancelar', 'sair'];
+    /** Cancel the task and go back to the menu (#34). */
+    private const MENU_COMMANDS = ['0', 'menu', 'cancelar', 'sair', 'inicio'];
+
+    private const BACK_COMMANDS = ['voltar'];
+
+    /** Ask for a person, from anywhere. */
+    private const HANDOFF_COMMANDS = ['atendente', 'sindico', 'humano'];
 
     /**
+     * @param  Collection<int, Membership>  $memberships  the user's active memberships in one condominium
      * @return list<string>
      */
-    public function handle(Membership $membership, string $phone, Input $input): array
+    public function handle(Collection $memberships, string $phone, Input $input): array
     {
-        return DB::transaction(function () use ($membership, $phone, $input) {
-            $context = new BotContext($membership->condominium_id);
-            $conversation = $this->openConversation($membership->condominium_id, $phone);
+        $first = $memberships->first();
 
-            if (in_array($input->normalized(), self::CANCEL, true)) {
-                if ($conversation) {
-                    $conversation->touchActivity();
-                    $conversation->close(ConversationOutcome::CANCELLED);
-                }
-
-                return [Messages::MENU];
-            }
+        return DB::transaction(function () use ($memberships, $first, $phone, $input) {
+            $context = new BotContext($first->condominium_id);
+            $conversation = $this->openConversation($first->condominium_id, $phone);
 
             if (! $conversation) {
-                $conversation = $this->start($membership, $phone);
+                $conversation = $this->start($memberships, $phone);
                 if ($conversation->wasRecentlyCreated) {
-                    return [Messages::MENU];
+                    return $this->greeting($conversation, $input);
                 }
             }
 
-            $transition = $this->handlerFor($conversation->state)->handle($conversation, $input, $context);
+            $transition = $this->command($conversation, $input, $context)
+                ?? $this->media($conversation, $input)
+                ?? $this->handlerFor($conversation->state)->handle($conversation, $input, $context);
             $this->apply($conversation, $transition);
 
             return $transition->messages;
@@ -83,22 +88,34 @@ class BotEngine
     }
 
     /**
-     * Open a conversation at the menu, counting the first message. If
-     * another worker opened one in the meantime (only when the cache lock
-     * was lost), return that one instead, for the message to be handled
-     * in it.
+     * Open a conversation for the first message, counting it. It starts at
+     * the menu, or at the unit question when the resident has more than one
+     * unit here. If another worker opened one in the meantime (only when
+     * the cache lock was lost), return that one, for the message to be
+     * handled in it.
+     *
+     * @param  Collection<int, Membership>  $memberships
      */
-    private function start(Membership $membership, string $phone): BotConversation
+    private function start(Collection $memberships, string $phone): BotConversation
     {
+        // Units still in place: Unit soft-deletes, so the FK never clears.
+        $unitIds = Unit::whereIn('id', $memberships->pluck('unit_id')->filter()->unique())
+            ->orderBy('number')
+            ->pluck('id')
+            ->all();
+        $choosing = count($unitIds) > 1;
+        $first = $memberships->first();
+
         try {
             // A savepoint: the unique violation must not abort the outer transaction.
-            return DB::transaction(function () use ($membership, $phone) {
+            return DB::transaction(function () use ($first, $phone, $unitIds, $choosing) {
                 $conversation = BotConversation::create([
-                    'condominium_id' => $membership->condominium_id,
-                    'user_id' => $membership->user_id,
-                    'unit_id' => $membership->unit_id,
+                    'condominium_id' => $first->condominium_id,
+                    'user_id' => $first->user_id,
+                    'unit_id' => $choosing ? null : ($unitIds[0] ?? null),
                     'phone' => $phone,
-                    'state' => BotState::MENU,
+                    'state' => $choosing ? BotState::UNIT_CHOICE : BotState::MENU,
+                    'data' => $choosing ? ['units' => $unitIds] : [],
                 ]);
                 $conversation->touchActivity();
                 $conversation->save();
@@ -106,9 +123,86 @@ class BotEngine
                 return $conversation;
             });
         } catch (UniqueConstraintViolationException) {
-            return $this->openConversation($membership->condominium_id, $phone)
+            return $this->openConversation($first->condominium_id, $phone)
                 ?? throw new \RuntimeException('Open conversation vanished.');
         }
+    }
+
+    /**
+     * The answer to the first message, which is not read as an answer.
+     *
+     * @return list<string>
+     */
+    private function greeting(BotConversation $conversation, Input $input): array
+    {
+        $greeting = $conversation->state === BotState::UNIT_CHOICE
+            ? UnitChoiceHandler::question($conversation->data['units'])
+            : Messages::MENU;
+
+        return $input->isText() ? [$greeting] : [Messages::MEDIA_NOT_UNDERSTOOD, $greeting];
+    }
+
+    /**
+     * Global commands, typed alone at any step (#34). Null when the message
+     * is not one, and goes to the state's handler.
+     */
+    private function command(BotConversation $conversation, Input $input, BotContext $context): ?Transition
+    {
+        if (! $input->isText()) {
+            return null;
+        }
+
+        $command = $input->normalized();
+
+        // No task yet and no menu without a unit: ask again, not an error.
+        if ($conversation->state === BotState::UNIT_CHOICE
+            && in_array($command, [...self::MENU_COMMANDS, ...self::BACK_COMMANDS], true)) {
+            return $this->handlerFor(BotState::UNIT_CHOICE)->back($conversation, $context);
+        }
+
+        if (in_array($command, self::MENU_COMMANDS, true)) {
+            return $this->toMenu($conversation);
+        }
+
+        if (in_array($command, self::BACK_COMMANDS, true)) {
+            return $this->handlerFor($conversation->state)->back($conversation, $context)
+                ?? $this->toMenu($conversation);
+        }
+
+        if (in_array($command, self::HANDOFF_COMMANDS, true)) {
+            $transition = Transition::reply(Messages::HANDOFF)->end(ConversationOutcome::HANDOFF);
+
+            return $conversation->flow ? $transition : $transition->flow(BotFlow::HANDOFF);
+        }
+
+        return null;
+    }
+
+    /**
+     * Audio, stickers and files are not understood (#34): say so instead of
+     * dropping them. A photo is welcome only at the occurrence photo step.
+     */
+    private function media(BotConversation $conversation, Input $input): ?Transition
+    {
+        if ($input->isText() || $conversation->state === BotState::OCCURRENCE_PHOTO) {
+            return null;
+        }
+
+        return Transition::reply(Messages::MEDIA_NOT_UNDERSTOOD)->invalid();
+    }
+
+    /**
+     * Back to the menu. A task in progress is cancelled and the menu opens
+     * a new conversation, so the next answer is read as an option.
+     */
+    private function toMenu(BotConversation $conversation): Transition
+    {
+        if ($conversation->flow === null) {
+            return Transition::reply(Messages::MENU)->to(BotState::MENU, []);
+        }
+
+        return Transition::reply(Messages::CANCELLED, Messages::MENU)
+            ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
     }
 
     private function apply(BotConversation $conversation, Transition $transition): void
@@ -123,6 +217,9 @@ class BotEngine
         }
         if ($transition->flow) {
             $conversation->flow = $transition->flow;
+        }
+        if ($transition->unitId) {
+            $conversation->unit_id = $transition->unitId;
         }
 
         if (! $transition->outcome) {
@@ -147,7 +244,8 @@ class BotEngine
     private function handlerFor(BotState $state): StateHandler
     {
         return app(match ($state) {
-            BotState::MENU, BotState::UNIT_CHOICE => MenuHandler::class,
+            BotState::MENU => MenuHandler::class,
+            BotState::UNIT_CHOICE => UnitChoiceHandler::class,
             BotState::OCCURRENCE_TITLE, BotState::OCCURRENCE_DESCRIPTION, BotState::OCCURRENCE_PHOTO => OccurrenceHandler::class,
             BotState::RESERVATION_AREA, BotState::RESERVATION_DATE, BotState::RESERVATION_TIME => ReservationHandler::class,
             BotState::PROTOCOL_QUERY => ProtocolHandler::class,

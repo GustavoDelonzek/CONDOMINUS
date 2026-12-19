@@ -174,7 +174,6 @@ it('puts bot replies on the bot queue and answers on the notifications queue', f
         'user_id' => $this->user->id,
         'condominium_id' => $this->condo->id,
     ]);
-    Illuminate\Support\Facades\Redis::del('session:5541999998888');
 
     sendFromWhatsApp('5541999998888@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
 
@@ -219,7 +218,6 @@ describe('bot', function () {
             'user_id' => $this->user->id,
             'condominium_id' => $this->condo->id,
         ]);
-        Illuminate\Support\Facades\Redis::del('session:5541999998888');
     });
 
     it('logs its replies as sent with the provider id', function () {

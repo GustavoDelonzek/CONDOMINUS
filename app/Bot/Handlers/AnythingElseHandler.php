@@ -23,11 +23,16 @@ class AnythingElseHandler implements StateHandler
             return Transition::reply(Messages::MENU)->to(BotState::MENU);
         }
 
-        if (in_array($answer, ['não', 'nao', 'n', 'no'], true)) {
+        if (in_array($answer, ['nao', 'n', 'no'], true)) {
             return Transition::reply('Tudo certo! Fico à disposição. Até mais 👋')
                 ->end(ConversationOutcome::CANCELLED);
         }
 
         return Transition::reply("Não entendi. Responda com 'sim' ou 'não'.")->invalid();
+    }
+
+    public function back(BotConversation $conversation, BotContext $context): ?Transition
+    {
+        return null;
     }
 }
