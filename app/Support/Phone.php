@@ -34,6 +34,29 @@ final class Phone
     }
 
     /**
+     * An E.164 number for listings, with only the area code and the last
+     * four digits visible (#15): "+5511987651234" → "+55 11 9****-1234".
+     * The full number is shown only in the detail of the resident.
+     */
+    public static function mask(?string $e164): ?string
+    {
+        if ($e164 === null || $e164 === '') {
+            return null;
+        }
+
+        $digits = preg_replace('/\D/', '', $e164);
+
+        // Brazil: area code, then a mobile (9 + 8 digits) or a landline (8 digits).
+        if (preg_match('/^55(\d{2})(9?)\d{4}(\d{4})$/', $digits, $m)) {
+            return "+55 {$m[1]} {$m[2]}****-{$m[3]}";
+        }
+
+        $visible = substr($digits, -4);
+
+        return '+'.str_repeat('*', max(strlen($digits) - 4, 0)).$visible;
+    }
+
+    /**
      * Canonical E.164 number from a WhatsApp JID ("554199998888@s.whatsapp.net")
      * or its bare digits. Brazilian mobiles without the ninth digit get it back;
      * landlines (subscriber starting with 2-5) are left alone.

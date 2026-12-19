@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Http\Middleware;
+
 use App\Http\Enums\EnumRoleUser;
 use App\Models\Membership;
 use Illuminate\Support\Str;
@@ -14,7 +15,7 @@ class CheckMembership
     {
         $condoId = $request->header('X-Condo-Id');
 
-        if (!$condoId || !Str::isUuid($condoId)) {
+        if (! $condoId || ! Str::isUuid($condoId)) {
             abort(404, 'Missing X-Condo-Id header');
         }
 
@@ -23,10 +24,13 @@ class CheckMembership
         $membership = $user->memberships()
             ->where('condominium_id', $condoId)
             ->where('is_active', true)
+            // A syndic may also be registered as a resident of a unit (#15):
+            // the panel uses the management link.
+            ->orderByRaw("CASE role WHEN 'syndic' THEN 0 WHEN 'company_admin' THEN 1 ELSE 2 END")
             ->first();
 
-        if (!$membership) {
-            if (!$user->is_super_admin) {
+        if (! $membership) {
+            if (! $user->is_super_admin) {
                 throw new AccessDeniedHttpException('Invalid membership.');
             }
 

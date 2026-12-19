@@ -50,3 +50,12 @@ it('gives the same number for the typed and the WhatsApp forms', function () {
     expect(Phone::fromWhatsApp('554199998888@s.whatsapp.net'))
         ->toBe(Phone::normalize('(41) 99999-8888'));
 });
+
+it('masks numbers for listings', function (?string $e164, ?string $masked) {
+    expect(Phone::mask($e164))->toBe($masked);
+})->with([
+    'mobile' => ['+5511987651234', '+55 11 9****-1234'],
+    'landline' => ['+554133334444', '+55 41 ****-4444'],
+    'foreign' => ['+351912345678', '+********5678'],
+    'none' => [null, null],
+]);

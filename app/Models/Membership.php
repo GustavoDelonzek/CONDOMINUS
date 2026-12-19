@@ -21,6 +21,8 @@ class Membership extends Model
         'role',
         'relationship',
         'is_active',
+        'starts_at',
+        'ends_at',
         'notify_new_occurrences',
     ];
 
@@ -28,6 +30,9 @@ class Membership extends Model
     {
         return [
             'notify_new_occurrences' => 'boolean',
+            'is_active' => 'boolean',
+            'starts_at' => 'datetime',
+            'ends_at' => 'datetime',
         ];
     }
 

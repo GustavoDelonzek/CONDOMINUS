@@ -46,6 +46,14 @@ function isolationRoutes(): array
         'units update (put)' => ['PUT', '/api/v1/units/{unit}', Unit::class],
         'units update (patch)' => ['PATCH', '/api/v1/units/{unit}', Unit::class],
         'units destroy' => ['DELETE', '/api/v1/units/{unit}', Unit::class],
+        'residents index' => ['GET', '/api/v1/residents', null],
+        'residents store' => ['POST', '/api/v1/residents', null],
+        'residents show' => ['GET', '/api/v1/residents/{resident}', Membership::class],
+        'residents update (put)' => ['PUT', '/api/v1/residents/{resident}', Membership::class],
+        'residents update (patch)' => ['PATCH', '/api/v1/residents/{resident}', Membership::class],
+        'residents destroy' => ['DELETE', '/api/v1/residents/{resident}', Membership::class],
+        'residents import preview' => ['POST', '/api/v1/residents/import/preview', null],
+        'residents import commit' => ['POST', '/api/v1/residents/import/commit', null],
         'common areas index' => ['GET', '/api/v1/common-areas', null],
         'common areas store' => ['POST', '/api/v1/common-areas', null],
         'common areas show' => ['GET', '/api/v1/common-areas/{common_area}', CommonArea::class],
@@ -139,6 +147,7 @@ test('syndic of A cannot show, update or delete a resource of B by id', function
     'blocks' => ['blocks', Block::class, ['name' => 'Hijacked']],
     'units' => ['units', Unit::class, ['number' => '999', 'floor' => '99']],
     'common areas' => ['common-areas', CommonArea::class, ['name' => 'Hijacked']],
+    'residents' => ['residents', Membership::class, ['relationship' => 'owner', 'status' => 'inactive']],
 ]);
 
 test('syndic of A cannot change the status of a reservation of B', function () {
