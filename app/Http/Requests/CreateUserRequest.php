@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -35,12 +36,24 @@ class CreateUserRequest extends FormRequest
                 'confirmed',
             ],
             'role' => ['required', 'string', 'in:company_admin,syndic,resident'],
-            'condominium_id' => ['required', 'uuid', 'exists:condominiums,id'],
+            'condominium_id' => [
+                'bail',
+                'required',
+                'uuid',
+                Rule::exists('condominiums', 'id')->whereNull('deleted_at'),
+            ],
             'unit_id' => [
+                'bail',
                 'nullable',
                 Rule::requiredIf(fn () => $this->input('role') === 'resident'),
                 'uuid',
-                Rule::exists('units', 'id')->where('condominium_id', $this->input('condominium_id')),
+                // Only scope by condominium when it is a valid uuid; otherwise
+                // condominium_id already fails and Postgres would reject the query.
+                ...(Str::isUuid($this->input('condominium_id'))
+                    ? [Rule::exists('units', 'id')
+                        ->where('condominium_id', $this->input('condominium_id'))
+                        ->whereNull('deleted_at')]
+                    : []),
             ],
         ];
     }

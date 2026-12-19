@@ -152,6 +152,62 @@ test('unit_id must belong to the given condominium', function () {
     expect(User::where('email', 'maria@example.com')->exists())->toBeFalse();
 });
 
+test('a malformed condominium_id with a valid unit_id returns 422', function (mixed $condominiumId) {
+    $admin = User::factory()->superAdmin()->create();
+    $unit = Unit::factory()->create(['condominium_id' => $this->condo->id]);
+
+    actingAsJwt($admin)
+        ->postJson('/api/v1/user/create', createUserPayload([
+            'role' => EnumRoleUser::RESIDENT->value,
+            'condominium_id' => $condominiumId,
+            'unit_id' => $unit->id,
+        ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('condominium_id');
+})->with([
+    'non-uuid string' => ['not-a-uuid'],
+    'array' => [['x']],
+]);
+
+test('a malformed unit_id returns 422', function () {
+    $admin = User::factory()->superAdmin()->create();
+
+    actingAsJwt($admin)
+        ->postJson('/api/v1/user/create', createUserPayload([
+            'role' => EnumRoleUser::RESIDENT->value,
+            'condominium_id' => $this->condo->id,
+            'unit_id' => 'not-a-uuid',
+        ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('unit_id');
+});
+
+test('soft-deleted condominium or unit is rejected', function () {
+    $admin = User::factory()->superAdmin()->create();
+    $unit = Unit::factory()->create(['condominium_id' => $this->condo->id]);
+    $unit->delete();
+
+    actingAsJwt($admin)
+        ->postJson('/api/v1/user/create', createUserPayload([
+            'role' => EnumRoleUser::RESIDENT->value,
+            'condominium_id' => $this->condo->id,
+            'unit_id' => $unit->id,
+        ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('unit_id');
+
+    $this->condo->delete();
+
+    actingAsJwt($admin)
+        ->postJson('/api/v1/user/create', createUserPayload([
+            'condominium_id' => $this->condo->id,
+        ]))
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('condominium_id');
+
+    expect(User::where('email', 'maria@example.com')->exists())->toBeFalse();
+});
+
 test('is_super_admin cannot be mass assigned', function () {
     $user = User::create([
         'full_name' => 'Mallory',
