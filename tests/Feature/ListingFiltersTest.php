@@ -82,6 +82,26 @@ test('occurrence period uses whole days in the condominium time zone', function 
     expect(listedIds($response))->toBe(collect([$inside->id, $lastMinute->id])->sort()->values()->all());
 });
 
+test('occurrences treat cleared filters sent as empty strings as no filter', function () {
+    occurrenceIn($this->condo);
+    occurrenceIn($this->condo);
+
+    $this->client
+        ->getJson('/api/v1/occurrences?status=&category=&priority=&unit_id=&date_from=&date_to=&search=&sort=')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 2);
+});
+
+test('occurrence period accepts date_to alone', function () {
+    $before = occurrenceIn($this->condo, ['created_at' => CarbonImmutable::parse('2026-12-10 12:00', 'America/Sao_Paulo')]);
+    occurrenceIn($this->condo, ['created_at' => CarbonImmutable::parse('2026-12-11 12:00', 'America/Sao_Paulo')]);
+
+    $this->client->getJson('/api/v1/occurrences?date_to=2026-12-10')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.id', $before->id);
+});
+
 test('occurrence search accepts the protocol with or without prefix', function (string $search) {
     occurrenceIn($this->condo, ['description' => 'Primeira']);
     $second = occurrenceIn($this->condo, ['description' => 'Segunda']);
@@ -263,6 +283,25 @@ test('reservation search accepts the protocol with or without prefix', function 
         ->assertJsonPath('meta.total', 1)
         ->assertJsonPath('data.0.id', $second->id);
 })->with(['RS-2', 'rs 2', '2']);
+
+test('reservation search with the occurrence prefix does not match by number', function () {
+    reservationIn($this->condo, ['unit_id' => Unit::factory()->create(['condominium_id' => $this->condo->id, 'number' => '101'])->id]);
+
+    $this->client
+        ->getJson('/api/v1/reservations?search=OC-1')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 0);
+});
+
+test('reservations treat cleared filters sent as empty strings as no filter', function () {
+    reservationIn($this->condo);
+    reservationIn($this->condo);
+
+    $this->client
+        ->getJson('/api/v1/reservations?status=&common_area_id=&date_from=&date_to=&search=')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 2);
+});
 
 test('reservation search matches the unit number', function () {
     $unit = Unit::factory()->create(['condominium_id' => $this->condo->id, 'number' => '301A']);
