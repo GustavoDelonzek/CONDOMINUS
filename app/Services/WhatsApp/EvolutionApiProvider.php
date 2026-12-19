@@ -55,8 +55,8 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
 
     public function sendMessage(string $instance, string $to, string $text): void
     {
-        $url = env('EVOLUTION_API_URL', 'http://evolution_api:8080');
-        $apiKey = env('EVOLUTION_API_KEY');
+        $url = config('whatsapp.evolution.url');
+        $apiKey = config('whatsapp.evolution.key');
 
         $remoteJid = $to;
         if (!str_contains($remoteJid, '@')) {
@@ -79,8 +79,8 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
 
     public function createInstance(string $instance): array
     {
-        $url = env('EVOLUTION_API_URL', 'http://evolution_api:8080');
-        $apiKey = env('EVOLUTION_API_KEY');
+        $url = config('whatsapp.evolution.url');
+        $apiKey = config('whatsapp.evolution.key');
 
         $response = Http::withHeaders([
             'apikey' => $apiKey,
@@ -96,8 +96,8 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
 
     public function getConnectionState(string $instance): string
     {
-        $url = env('EVOLUTION_API_URL', 'http://evolution_api:8080');
-        $apiKey = env('EVOLUTION_API_KEY');
+        $url = config('whatsapp.evolution.url');
+        $apiKey = config('whatsapp.evolution.key');
 
         $response = Http::withHeaders(['apikey' => $apiKey])
             ->get("{$url}/instance/connectionState/{$instance}");
@@ -107,8 +107,8 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
 
     public function getQrCode(string $instance): ?string
     {
-        $url = env('EVOLUTION_API_URL', 'http://evolution_api:8080');
-        $apiKey = env('EVOLUTION_API_KEY');
+        $url = config('whatsapp.evolution.url');
+        $apiKey = config('whatsapp.evolution.key');
 
         $response = Http::withHeaders(['apikey' => $apiKey])
             ->get("{$url}/instance/connect/{$instance}");
@@ -118,8 +118,8 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
 
     public function setWebhook(string $instance, string $url): void
     {
-        $baseUrl = env('EVOLUTION_API_URL', 'http://evolution_api:8080');
-        $apiKey = env('EVOLUTION_API_KEY');
+        $baseUrl = config('whatsapp.evolution.url');
+        $apiKey = config('whatsapp.evolution.key');
 
         Http::withHeaders([
             'apikey' => $apiKey,

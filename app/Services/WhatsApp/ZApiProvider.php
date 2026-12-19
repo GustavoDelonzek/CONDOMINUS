@@ -22,8 +22,8 @@ class ZApiProvider implements WhatsAppProviderInterface
 
     public function sendMessage(string $to, string $text): void
     {
-        $instanceId = env('ZAPI_INSTANCE');
-        $token = env('ZAPI_TOKEN');
+        $instanceId = config('whatsapp.zapi.instance');
+        $token = config('whatsapp.zapi.token');
         $url = "https://api.z-api.io/instances/{$instanceId}/token/{$token}/send-text";
 
         try {

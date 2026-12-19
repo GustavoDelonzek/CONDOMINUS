@@ -58,7 +58,7 @@ class WhatsAppInstanceService
                 'phone_number_connected' => null,
             ]);
 
-            $webhookUrl = rtrim(env('APP_INTERNAL_URL', 'http://nginx'), '/')
+            $webhookUrl = rtrim(config('whatsapp.internal_url'), '/')
                 . '/api/v1/whatsapp/webhook/' . $instanceName;
             $this->whatsapp->setWebhook($instanceName, $webhookUrl);
         }

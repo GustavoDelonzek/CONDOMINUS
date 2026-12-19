@@ -16,7 +16,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(WhatsAppProviderInterface::class, function ($app) {
-            $provider = WhatsAppProvider::tryFrom(env('WHATSAPP_PROVIDER', 'evolution'));
+            $provider = WhatsAppProvider::tryFrom(config('whatsapp.provider'));
 
             return match($provider) {
                 WhatsAppProvider::ZAPI      => new ZApiProvider(),
