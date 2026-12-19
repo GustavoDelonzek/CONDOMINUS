@@ -115,7 +115,19 @@ describe('what notifies', function () {
             ->and($this->whatsapp->lastText())
             ->toContain($this->reservation->fresh()->protocol)
             ->toContain('Status: *Expirada*')
-            ->toContain('faça um novo pedido');
+            ->toContain('não foi analisado a tempo')
+            // The period has started: no point in asking again.
+            ->not->toContain('faça um novo pedido');
+    });
+
+    test('an expiry before the start invites a new request', function () {
+        $this->travelTo(CarbonImmutable::parse('2026-12-19 10:00', NOTE_SP)
+            ->addHours((int) config('reservations.pending_expires_after_hours')));
+
+        $this->artisan('reservations:expire-pending')->assertSuccessful();
+
+        expect($this->reservation->fresh()->status)->toBe('expired')
+            ->and($this->whatsapp->lastText())->toContain('Se ainda quiser a área, faça um novo pedido.');
     });
 
     test('marking it completed tells no one', function () {
@@ -186,13 +198,15 @@ describe('outcome in message_logs', function () {
         ]);
         notePatch(['status' => 'confirmed'])->assertOk();
         $this->travel(1)->minutes();
+        // The second notice fails, so the listing must pick the newer one.
+        $this->whatsapp->failNext(1, new RequestException(new Response(new GuzzleHttp\Psr7\Response(400))));
         notePatch(['status' => 'canceled', 'reason' => 'Obra.'])->assertOk();
 
         $rows = collect($this->client->getJson('/api/v1/reservations')->assertOk()->json('data'))->keyBy('id');
 
-        expect($rows[$this->reservation->id]['resident_notification']['status'])->toBe('sent')
-            ->and(MessageLog::find(MessageLog::where('reservation_id', $this->reservation->id)->latest()->value('id'))->content)
-            ->toContain('Cancelada')
+        expect(MessageLog::where('reservation_id', $this->reservation->id)->oldest()->value('status'))->toBe(MessageStatus::SENT)
+            ->and($rows[$this->reservation->id]['resident_notification']['status'])->toBe('failed')
+            ->and($rows[$this->reservation->id]['resident_notification']['reason'])->toBe('send_failed')
             ->and($rows[$other->id]['resident_notification'])->toBeNull();
     });
 
@@ -239,5 +253,15 @@ describe('outcome in message_logs', function () {
 
         // 18:00 in Sao Paulo is 17:00 in Manaus.
         expect($text)->toContain('Data: 27/12/2026, 17:00–22:00');
+    });
+
+    test('a period past midnight shows the end date', function () {
+        $late = noteReservation('confirmed', [
+            'start_time' => CarbonImmutable::parse('2026-12-29 22:00', NOTE_SP),
+            'end_time' => CarbonImmutable::parse('2026-12-30 02:00', NOTE_SP),
+        ]);
+
+        expect(app(ReservationNotifier::class)->text($late))
+            ->toContain('Data: 29/12/2026, 22:00–30/12/2026, 02:00');
     });
 });

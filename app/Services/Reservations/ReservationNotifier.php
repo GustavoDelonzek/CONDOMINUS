@@ -118,10 +118,14 @@ class ReservationNotifier
         $timezone = Condominium::whereKey($reservation->condominium_id)->value('timezone') ?? 'America/Sao_Paulo';
         $status = $reservation->statusEnum();
 
+        // A period that ends on another local day shows the end date too.
+        $sameDay = LocalDate::format($reservation->start_time, $timezone, 'Y-m-d')
+            === LocalDate::format($reservation->end_time, $timezone, 'Y-m-d');
+
         $lines = [
             "*Reserva {$reservation->protocol}*".($area ? " — {$area->name}" : ''),
             'Data: '.LocalDate::format($reservation->start_time, $timezone, 'd/m/Y, H:i')
-                .'–'.LocalDate::format($reservation->end_time, $timezone, 'H:i'),
+                .'–'.LocalDate::format($reservation->end_time, $timezone, $sameDay ? 'H:i' : 'd/m/Y, H:i'),
             "Status: *{$status->label()}*".($status === ReservationStatus::CANCELED ? ' pelo síndico' : ''),
         ];
 
@@ -142,7 +146,10 @@ class ReservationNotifier
         }
 
         if ($status === ReservationStatus::EXPIRED) {
-            $lines[] = 'O pedido não foi analisado a tempo. Se ainda quiser a área, faça um novo pedido.';
+            // Once the period has started, a new request makes no sense.
+            $lines[] = $reservation->start_time?->isFuture()
+                ? 'O pedido não foi analisado a tempo. Se ainda quiser a área, faça um novo pedido.'
+                : 'O pedido não foi analisado a tempo.';
         }
 
         return implode("\n", $lines);
