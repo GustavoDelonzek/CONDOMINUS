@@ -66,6 +66,34 @@ test('resident gets 403 on panel routes with a model in the url', function () {
         ->assertForbidden();
 });
 
+test('resident gets 403 on show, update and destroy of blocks, units and common areas', function (string $resource, string $model) {
+    $record = $model::factory()->create(['condominium_id' => $this->condo->id]);
+    $uri = '/api/v1/'.$resource.'/'.$record->id;
+
+    actingAsRole($this->condo, EnumRoleUser::RESIDENT)->getJson($uri)->assertForbidden();
+    actingAsRole($this->condo, EnumRoleUser::RESIDENT)->putJson($uri, [])->assertForbidden();
+    actingAsRole($this->condo, EnumRoleUser::RESIDENT)->deleteJson($uri)->assertForbidden();
+
+    expect($model::query()->whereKey($record->id)->exists())->toBeTrue();
+})->with([
+    'blocks' => ['blocks', App\Models\Block::class],
+    'units' => ['units', App\Models\Unit::class],
+    'common areas' => ['common-areas', App\Models\CommonArea::class],
+]);
+
+test('super admin with a resident membership can access the panel', function () {
+    $user = User::factory()->superAdmin()->create();
+
+    Membership::factory()->role(EnumRoleUser::RESIDENT)->create([
+        'user_id' => $user->id,
+        'condominium_id' => $this->condo->id,
+    ]);
+
+    actingAsJwt($user, ['X-Condo-Id' => $this->condo->id])
+        ->getJson('/api/v1/occurrences')
+        ->assertOk();
+});
+
 test('management roles can access the panel', function (EnumRoleUser $role) {
     actingAsRole($this->condo, $role)
         ->getJson('/api/v1/occurrences')
