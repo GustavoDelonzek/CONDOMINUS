@@ -57,6 +57,8 @@ Route::prefix('v1')->middleware([
 
             Route::get('occurrences', [OccurrenceController::class, 'index']);
             Route::patch('occurrences/{occurrence}', [OccurrenceController::class, 'updateStatus']);
+            Route::get('occurrences/{occurrence}/events', [OccurrenceController::class, 'events']);
+            Route::post('occurrences/{occurrence}/events', [OccurrenceController::class, 'storeEvent']);
 
             Route::get('whatsapp/instance', [WhatsAppInstanceController::class, 'show']);
             Route::post('whatsapp/instance', [WhatsAppInstanceController::class, 'connect']);

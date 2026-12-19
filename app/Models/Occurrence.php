@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\OccurrenceActor;
+use App\Enums\OccurrenceEventType;
+use App\Enums\OccurrenceStatus;
 use App\Models\Concerns\HasProtocolNumber;
 use App\Support\ProtocolNumber;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -38,6 +41,28 @@ class Occurrence extends Model
         return ProtocolNumber::OCCURRENCE;
     }
 
+    /**
+     * Every occurrence starts its timeline with a "created" event (#39),
+     * credited to the resident it belongs to.
+     */
+    protected static function booted(): void
+    {
+        static::created(function (self $occurrence) {
+            $occurrence->events()->create([
+                'condominium_id' => $occurrence->condominium_id,
+                'type' => OccurrenceEventType::CREATED,
+                'actor_type' => OccurrenceActor::RESIDENT,
+                'actor_user_id' => $occurrence->user_id,
+                'payload' => ['channel' => $occurrence->channel ?? 'panel'],
+            ]);
+        });
+    }
+
+    public function statusEnum(): OccurrenceStatus
+    {
+        return OccurrenceStatus::from($this->status);
+    }
+
     protected function casts(): array
     {
         return [
@@ -61,6 +86,14 @@ class Occurrence extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id', 'id');
+    }
+
+    /**
+     * Timeline, oldest first (#39).
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(OccurrenceEvent::class)->orderBy('created_at')->orderBy('seq');
     }
 
     public function occurrenceMedias(): HasMany

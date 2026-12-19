@@ -23,8 +23,18 @@ class OccurrenceResource extends JsonResource
             'description' => $this->description,
             'status' => $this->status,
             'priority' => $this->priority,
+            // Statuses the panel may move to; the rule lives in OccurrenceStatus (#39).
+            'allowed_transitions' => array_map(
+                fn ($status) => $status->value,
+                $this->resource->statusEnum()->allowedTransitions(),
+            ),
+            // Last public reply, kept for the current inbox; the history is
+            // in GET /occurrences/{id}/events (#39).
             'admin_response' => $this->admin_response,
             'responded_at' => $this->responded_at,
+            'first_response_at' => $this->first_response_at,
+            'resolved_at' => $this->resolved_at,
+            'closed_at' => $this->closed_at,
             'unit_id' => $this->unit_id,
             'unit' => $this->whenLoaded('unit', fn () => [
                 'id' => $this->unit->id,

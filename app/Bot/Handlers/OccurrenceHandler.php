@@ -10,6 +10,7 @@ use App\Bot\Messages;
 use App\Bot\Transition;
 use App\Models\BotConversation;
 use App\Models\Occurrence;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Title, description, optional photo, then the occurrence is registered.
@@ -63,7 +64,8 @@ class OccurrenceHandler implements StateHandler
 
     private function register(BotConversation $conversation, array $data): Transition
     {
-        $occurrence = Occurrence::create([
+        // One transaction: the occurrence and its "created" event (#39).
+        $occurrence = DB::transaction(fn () => Occurrence::create([
             'condominium_id' => $conversation->condominium_id,
             'user_id' => $conversation->user_id,
             'unit_id' => $conversation->unit_id,
@@ -71,7 +73,7 @@ class OccurrenceHandler implements StateHandler
             'channel' => 'whatsapp',
             'description' => "[{$data['title']}] {$data['description']}",
             'status' => 'open',
-        ]);
+        ]));
 
         return Transition::reply(
             "Ocorrência registrada com sucesso!\n*Protocolo:* {$occurrence->protocol}\n\nAguarde o retorno da administração.",

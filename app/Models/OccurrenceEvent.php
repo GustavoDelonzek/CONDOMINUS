@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\OccurrenceActor;
+use App\Enums\OccurrenceEventType;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use LogicException;
+
+/**
+ * One entry of an occurrence's timeline (#39). Append-only: rows are never
+ * changed (the database refuses UPDATE) and have no updated_at.
+ */
+class OccurrenceEvent extends Model
+{
+    use HasUuids;
+
+    public const UPDATED_AT = null;
+
+    protected $table = 'occurrence_events';
+
+    protected $fillable = [
+        'occurrence_id',
+        'condominium_id',
+        'type',
+        'actor_type',
+        'actor_user_id',
+        'body',
+        'payload',
+    ];
+
+    protected $attributes = [
+        'payload' => '{}',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'type' => OccurrenceEventType::class,
+            'actor_type' => OccurrenceActor::class,
+            'payload' => 'array',
+            'created_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(function () {
+            throw new LogicException('Occurrence events are append-only.');
+        });
+    }
+
+    public function occurrence(): BelongsTo
+    {
+        return $this->belongsTo(Occurrence::class);
+    }
+
+    public function actor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'actor_user_id');
+    }
+}

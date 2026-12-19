@@ -56,6 +56,8 @@ function isolationRoutes(): array
         'reservations update status' => ['PATCH', '/api/v1/reservations/{reservation}', Reservation::class],
         'occurrences index' => ['GET', '/api/v1/occurrences', null],
         'occurrences update status' => ['PATCH', '/api/v1/occurrences/{occurrence}', Occurrence::class],
+        'occurrence events index' => ['GET', '/api/v1/occurrences/{occurrence}/events', Occurrence::class],
+        'occurrence events store' => ['POST', '/api/v1/occurrences/{occurrence}/events', Occurrence::class],
         'whatsapp instance show' => ['GET', '/api/v1/whatsapp/instance', null],
         'whatsapp instance connect' => ['POST', '/api/v1/whatsapp/instance', null],
         'whatsapp messages' => ['GET', '/api/v1/whatsapp/messages', null],
@@ -158,6 +160,21 @@ test('syndic of A cannot change the status of an occurrence of B', function () {
     $occurrence->refresh();
     expect($occurrence->status)->toBe('open')
         ->and($occurrence->admin_response)->toBeNull();
+});
+
+test('syndic of A cannot read or write the timeline of an occurrence of B', function () {
+    $occurrence = Occurrence::factory()->create(['condominium_id' => $this->condoB->id]);
+    $uri = '/api/v1/occurrences/'.$occurrence->id.'/events';
+
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
+        ->getJson($uri)
+        ->assertForbidden(); // #45: target is 404.
+
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
+        ->postJson($uri, ['type' => 'internal_note', 'body' => 'Hijacked'])
+        ->assertForbidden(); // #45: target is 404.
+
+    expect($occurrence->events()->pluck('type')->map->value->all())->toBe(['created']);
 });
 
 /*
