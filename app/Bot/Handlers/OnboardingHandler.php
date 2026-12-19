@@ -9,6 +9,7 @@ use App\Bot\Input;
 use App\Bot\Messages;
 use App\Bot\Options;
 use App\Bot\Transition;
+use App\Http\Services\ResidentService;
 use App\Models\BotConversation;
 use App\Models\Membership;
 use Illuminate\Support\Collection;
@@ -88,6 +89,10 @@ class OnboardingHandler implements StateHandler
 
     public function handle(BotConversation $conversation, Input $input, BotContext $context): Transition
     {
+        if (self::stale($conversation)) {
+            return self::restart();
+        }
+
         return $conversation->state === BotState::UNIT_CONFIRM
             ? $this->confirm($conversation, $input)
             : $this->acknowledge($conversation, $input);
@@ -95,7 +100,34 @@ class OnboardingHandler implements StateHandler
 
     public function back(BotConversation $conversation, BotContext $context): ?Transition
     {
+        if (self::stale($conversation)) {
+            return self::restart();
+        }
+
         return Transition::reply(self::prompt($conversation));
+    }
+
+    /**
+     * The links of this step changed with the conversation open (deactivated
+     * or confirmed elsewhere): nothing left to ask here.
+     */
+    private static function stale(BotConversation $conversation): bool
+    {
+        $memberships = self::memberships($conversation);
+
+        return $conversation->state === BotState::UNIT_CONFIRM
+            ? $memberships->whereNull('unit_confirmed_at')->isEmpty()
+            : $memberships->isEmpty();
+    }
+
+    /**
+     * Ends the conversation: the next message starts over with the current
+     * links. Not ABANDONED: that outcome is only for idle conversations.
+     */
+    private static function restart(): Transition
+    {
+        return Transition::reply('Seu cadastro foi atualizado. Envie uma nova mensagem para continuar.')
+            ->end(ConversationOutcome::CANCELLED);
     }
 
     private function confirm(BotConversation $conversation, Input $input): Transition
@@ -129,13 +161,24 @@ class OnboardingHandler implements StateHandler
     }
 
     /**
-     * "Não": nothing is shown; the links wait for the syndic (#44).
+     * "Não": nothing is shown; the links wait for the syndic (#44). Only
+     * links the syndic can fix in the panel (residents, porters) are marked
+     * as disputed: a syndic, landlord or admin link marked here would stay
+     * locked out with no way back. Those are asked again next time.
      *
      * @param  Collection<int, Membership>  $pending
      */
     private function denied(Collection $pending): Transition
     {
-        Membership::whereKey($pending->modelKeys())->whereNull('unit_disputed_at')
+        $disputable = $pending->whereIn('role', ResidentService::ROLES);
+
+        if ($disputable->isEmpty()) {
+            return Transition::reply('Obrigado por avisar. Por segurança, não vou mostrar nenhum dado. '
+                .'Se o cadastro estiver errado, fale com a administração.')
+                ->end(ConversationOutcome::CANCELLED);
+        }
+
+        Membership::whereKey($disputable->modelKeys())->whereNull('unit_disputed_at')
             ->update(['unit_disputed_at' => now()]);
 
         return Transition::reply('Obrigado por avisar. Por segurança, não vou mostrar nenhum dado. '

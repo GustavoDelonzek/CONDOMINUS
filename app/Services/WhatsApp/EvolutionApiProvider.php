@@ -248,8 +248,13 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
             ->get("{$url}/instance/fetchInstances", ['instanceName' => $instance])
             ->throw();
 
-        // Evolution v2 lists instances with "ownerJid"; v1 had "instance.owner".
-        $jid = data_get($response->json(), '0.ownerJid') ?? data_get($response->json(), '0.instance.owner');
+        // The filter is not trusted: another condominium's bot must never be
+        // returned. Evolution v2 lists instances with "name"/"ownerJid"; v1
+        // had "instance.instanceName"/"instance.owner".
+        $item = collect((array) $response->json())->first(fn ($item) => is_array($item)
+            && (data_get($item, 'name') ?? data_get($item, 'instance.instanceName')) === $instance);
+
+        $jid = data_get($item, 'ownerJid') ?? data_get($item, 'instance.owner');
 
         return is_string($jid) && $jid !== '' ? $jid : null;
     }

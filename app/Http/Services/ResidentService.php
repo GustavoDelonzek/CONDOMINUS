@@ -279,7 +279,7 @@ class ResidentService
     /**
      * The bot onboarding after an edit (#44). Saving the resident means the
      * syndic checked the record: a dispute ("não é minha unidade") is
-     * cleared and the bot asks again. A new phone may be another person, so
+     * cleared on all the person's links here and the bot asks again. A new phone may be another person, so
      * their links here start over, privacy notice included; a new unit is
      * confirmed again.
      */
@@ -298,12 +298,15 @@ class ResidentService
             return;
         }
 
-        $changes = ['unit_disputed_at' => null];
-        if ($unitChanged) {
-            $changes['unit_confirmed_at'] = null;
-        }
+        // "Não" disputes every pending link of the person: saving one clears them all.
+        Membership::where('user_id', $resident->user_id)
+            ->where('condominium_id', $resident->condominium_id)
+            ->whereNotNull('unit_disputed_at')
+            ->update(['unit_disputed_at' => null]);
 
-        $resident->update($changes);
+        if ($unitChanged) {
+            $resident->update(['unit_confirmed_at' => null]);
+        }
     }
 
     private function updateLink(Membership $resident, array $data): void

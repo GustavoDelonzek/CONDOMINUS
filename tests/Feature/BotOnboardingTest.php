@@ -10,7 +10,9 @@ use App\Models\Membership;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WhatsappInstance;
+use App\Services\WhatsApp\EvolutionApiProvider;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 /*
@@ -222,6 +224,64 @@ it('asks a syndic without a unit about the role', function () {
     expect($this->whatsapp->lastText())->toContain('como: *Síndico(a)*. Está correto?');
 });
 
+it('does not lock a syndic out when they answer "não"', function () {
+    $syndic = User::factory()->create(['phone_number' => '+5541922221111']);
+    $link = Membership::factory()->syndic()->notOnboarded()->create(['user_id' => $syndic->id, 'condominium_id' => $this->condo->id]);
+
+    sendFromWhatsApp('5541922221111@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
+    sendFromWhatsApp('5541922221111@s.whatsapp.net', '2', $this->condo, $this->whatsapp);
+
+    expect($this->whatsapp->lastText())->toContain('não vou mostrar nenhum dado')
+        ->and($link->fresh()->unit_disputed_at)->toBeNull();
+
+    // The panel cannot clear a syndic's dispute: the bot just asks again.
+    sendFromWhatsApp('5541922221111@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
+    expect($this->whatsapp->lastText())->toContain('como: *Síndico(a)*. Está correto?');
+});
+
+it('disputes only the resident link when a resident who is also syndic answers "não"', function () {
+    $syndicLink = Membership::factory()->syndic()->notOnboarded()->create(['user_id' => $this->dora->id, 'condominium_id' => $this->condo->id]);
+
+    onbDoraSays('oi', '2');
+
+    expect($this->membership->fresh()->unit_disputed_at)->not->toBeNull()
+        ->and($syndicLink->fresh()->unit_disputed_at)->toBeNull();
+});
+
+it('keeps the disputed unit out of the conversation of the other confirmed one', function () {
+    $this->membership->update(['unit_confirmed_at' => now(), 'privacy_notice_ack_at' => now(), 'privacy_notice_version' => 'v1']);
+    $other = Unit::factory()->create(['condominium_id' => $this->condo->id, 'block_id' => $this->block->id, 'number' => '305']);
+    $new = Membership::factory()->resident()->notOnboarded()->create([
+        'user_id' => $this->dora->id,
+        'condominium_id' => $this->condo->id,
+        'unit_id' => $other->id,
+    ]);
+
+    onbDoraSays('oi', '2');
+    expect($new->fresh()->unit_disputed_at)->not->toBeNull()
+        ->and($this->membership->fresh()->unit_disputed_at)->toBeNull();
+
+    // Next conversation: only the confirmed unit, straight to the menu.
+    expect(onbDoraSays('oi')[0])->toContain('1 - Registrar Ocorrência')
+        ->and(BotConversation::open()->sole()->unit_id)->toBe($this->unit->id);
+});
+
+it('starts over when the links of the question change with the conversation open', function () {
+    $other = Unit::factory()->create(['condominium_id' => $this->condo->id, 'block_id' => $this->block->id, 'number' => '305']);
+    $kept = Membership::factory()->resident()->create([
+        'user_id' => $this->dora->id,
+        'condominium_id' => $this->condo->id,
+        'unit_id' => $other->id,
+    ]);
+    onbDoraSays('oi');
+    $this->membership->update(['is_active' => false]);
+
+    expect(onbDoraSays('sim')[0])->toBe('Seu cadastro foi atualizado. Envie uma nova mensagem para continuar.')
+        ->and(BotConversation::sole()->outcome)->toBe(ConversationOutcome::CANCELLED)
+        ->and(onbDoraSays('oi')[0])->toContain('1 - Registrar Ocorrência')
+        ->and(BotConversation::open()->sole()->unit_id)->toBe($kept->unit_id);
+});
+
 /*
 | Panel side
 */
@@ -247,6 +307,21 @@ it('asks again after the syndic saves a disputed resident', function () {
 
     expect($this->membership->fresh()->unit_disputed_at)->toBeNull()
         ->and(onbDoraSays('oi')[0])->toContain('Você é da unidade *Bloco A - 304*?');
+});
+
+it('clears the dispute of every link of the person when the syndic saves one', function () {
+    $other = Unit::factory()->create(['condominium_id' => $this->condo->id, 'block_id' => $this->block->id, 'number' => '305']);
+    $second = Membership::factory()->resident()->notOnboarded()->create([
+        'user_id' => $this->dora->id,
+        'condominium_id' => $this->condo->id,
+        'unit_id' => $other->id,
+    ]);
+    onbDoraSays('oi', '2');
+
+    onbSyndic()->putJson("/api/v1/residents/{$this->membership->id}", ['full_name' => 'Dora Exemplo'])->assertOk();
+
+    expect($this->membership->fresh()->unit_disputed_at)->toBeNull()
+        ->and($second->fresh()->unit_disputed_at)->toBeNull();
 });
 
 it('starts the onboarding over when the syndic changes the phone', function () {
@@ -319,6 +394,36 @@ it('keeps the last known number when the provider does not say', function () {
         ->assertOk()
         ->assertJsonPath('link', 'https://wa.me/5541900009999?text='.rawurlencode('Olá! Sou morador(a) do Residencial Teste.'));
 });
+
+it('keeps the last known number when the provider fails', function () {
+    WhatsappInstance::create([
+        'condominium_id' => $this->condo->id,
+        'instance_id' => 'condo-'.$this->condo->id,
+        'instance_token' => 'token',
+        'status' => 'open',
+        'phone_number_connected' => '+5541900009999',
+    ]);
+    $this->whatsapp->connectedJid = '5541900001111@s.whatsapp.net';
+    $this->whatsapp->connectedJidFailure = new RuntimeException('Evolution down');
+
+    onbSyndic()->getJson('/api/v1/whatsapp/invite-link')
+        ->assertOk()
+        ->assertJsonPath('status', 'ok')
+        ->assertJsonPath('phone_number', '+5541900009999');
+
+    expect(WhatsappInstance::sole()->phone_number_connected)->toBe('+5541900009999');
+});
+
+it('reads the number of the right instance from the Evolution API', function (array $body, ?string $jid) {
+    Http::fake(['*/instance/fetchInstances*' => Http::response($body)]);
+
+    expect((new EvolutionApiProvider)->getConnectedJid('condo-1'))->toBe($jid);
+})->with([
+    'v2' => [[['name' => 'condo-2', 'ownerJid' => '5541900002222@s.whatsapp.net'], ['name' => 'condo-1', 'ownerJid' => '5541900001111@s.whatsapp.net']], '5541900001111@s.whatsapp.net'],
+    'v1' => [[['instance' => ['instanceName' => 'condo-1', 'owner' => '5541900001111@s.whatsapp.net']]], '5541900001111@s.whatsapp.net'],
+    'instance missing' => [[['name' => 'condo-2', 'ownerJid' => '5541900002222@s.whatsapp.net']], null],
+    'not connected' => [[['name' => 'condo-1', 'ownerJid' => null]], null],
+]);
 
 it('has no link before the WhatsApp is connected', function () {
     onbSyndic()->getJson('/api/v1/whatsapp/invite-link')
