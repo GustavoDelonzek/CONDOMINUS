@@ -85,7 +85,8 @@ describe('cancel', function () {
     });
 
     it('leaves "anything else?" for the menu', function () {
-        caioSays('oi', '3', 'OC-9');
+        Occurrence::factory()->create(['condominium_id' => $this->condo->id, 'user_id' => $this->caio->id, 'status' => 'closed']);
+        caioSays('oi', '3', 'OC-1');
 
         expect(caioSays('menu')[0])->toContain('1 - Registrar Ocorrência')
             ->and(caioSays('1')[0])->toContain('Qual é o assunto?');
@@ -192,7 +193,7 @@ it('shows the status in Portuguese', function () {
     ]);
 
     expect(caioSays('sim', '3', 'OC-1')[2])->toContain('Status: Em andamento')
-        ->and(caioSays('sim', '3', 'RS-1')[2])->toContain('Status: Aguardando aprovação');
+        ->and(caioSays('menu', '3', 'RS-1')[3])->toContain('Status: Aguardando aprovação');
 });
 
 describe('options by name (#30)', function () {

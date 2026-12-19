@@ -166,7 +166,6 @@ it('shows a reservation protocol in local time', function () {
         sendFromWhatsApp(RESIDENT_JID, $text, $this->condo, $this->whatsapp);
     }
 
-    // The protocol answer comes right before "anything else?".
-    $texts = array_column($this->whatsapp->sent, 'text');
-    expect($texts[count($texts) - 2])->toContain('Data: 20/12/2026 14:00');
+    // Still cancelable: shown with its actions in "Meus pedidos" (#28).
+    expect($this->whatsapp->lastText())->toContain('Data: Dom 20/12/2026, 14:00–16:00');
 });

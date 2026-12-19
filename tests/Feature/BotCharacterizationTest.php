@@ -55,7 +55,7 @@ it('answers the first message with the main menu', function () {
     expect($replies)->toHaveCount(1)
         ->and($replies[0])->toContain('1 - Registrar Ocorrência')
         ->toContain('2 - Fazer Reserva')
-        ->toContain('3 - Consultar Protocolo')
+        ->toContain('3 - Meus Pedidos')
         ->toContain('4 - Falar com o Síndico');
 });
 
@@ -204,6 +204,7 @@ it('says goodbye on "não" and shows the menu again on "sim"', function () {
     brunoSays('oi', '1', 'Barulho', 'Som alto às 23h', 'pular', '1', 'sim');
     expect($this->whatsapp->lastText())->toContain('1 - Registrar Ocorrência');
 
+    Occurrence::sole()->update(['status' => 'closed']);
     brunoSays('3', 'OC-1', 'não');
     expect($this->whatsapp->lastText())->toBe('Tudo certo! Fico à disposição. Até mais 👋');
 });

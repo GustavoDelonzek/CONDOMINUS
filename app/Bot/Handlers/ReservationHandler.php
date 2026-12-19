@@ -304,7 +304,7 @@ class ReservationHandler implements StateHandler
     }
 
     /** "Sáb 26/12", or "Sáb 26/12/2026". */
-    private function dayLabel(CarbonImmutable $day, bool $withYear = false): string
+    public static function dayLabel(CarbonImmutable $day, bool $withYear = false): string
     {
         return self::WEEKDAYS[$day->dayOfWeek].' '.$day->format($withYear ? 'd/m/Y' : 'd/m');
     }

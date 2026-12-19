@@ -4,8 +4,8 @@ namespace App\Bot;
 
 use App\Bot\Handlers\AnythingElseHandler;
 use App\Bot\Handlers\MenuHandler;
+use App\Bot\Handlers\MyRequestsHandler;
 use App\Bot\Handlers\OccurrenceHandler;
-use App\Bot\Handlers\ProtocolHandler;
 use App\Bot\Handlers\ReservationHandler;
 use App\Bot\Handlers\StateHandler;
 use App\Bot\Handlers\SyndicMessageHandler;
@@ -161,6 +161,13 @@ class BotEngine
             return $this->handlerFor(BotState::UNIT_CHOICE)->back($conversation, $context);
         }
 
+        // "cancelar" about a reservation in "Meus pedidos" (#28) is read by
+        // the step itself: taken as "cancel the task", it would answer
+        // "cancelei" while the reservation stays.
+        if ($command === 'cancelar' && in_array($conversation->state, MyRequestsHandler::READS_CANCELAR, true)) {
+            return null;
+        }
+
         if (in_array($command, self::MENU_COMMANDS, true)) {
             return $this->toMenu($conversation);
         }
@@ -281,7 +288,8 @@ class BotEngine
             BotState::UNIT_CHOICE => UnitChoiceHandler::class,
             BotState::OCCURRENCE_CATEGORY, BotState::OCCURRENCE_DESCRIPTION, BotState::OCCURRENCE_PHOTO, BotState::OCCURRENCE_CONFIRM => OccurrenceHandler::class,
             BotState::RESERVATION_AREA, BotState::RESERVATION_DATE, BotState::RESERVATION_TIME, BotState::RESERVATION_CONFIRM => ReservationHandler::class,
-            BotState::PROTOCOL_QUERY => ProtocolHandler::class,
+            BotState::MY_REQUESTS, BotState::MY_REQUESTS_ITEM, BotState::MY_REQUESTS_INFO, BotState::MY_REQUESTS_CANCEL,
+            BotState::PROTOCOL_QUERY => MyRequestsHandler::class,
             BotState::SYNDIC_MESSAGE, BotState::SYNDIC_CONFIRM => SyndicMessageHandler::class,
             BotState::ANYTHING_ELSE => AnythingElseHandler::class,
         });

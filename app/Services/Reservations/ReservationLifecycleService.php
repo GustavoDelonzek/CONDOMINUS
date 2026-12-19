@@ -79,6 +79,24 @@ class ReservationLifecycleService
      */
     public function cancelByResident(Reservation $reservation, User $resident): Reservation
     {
+        $this->assertCancelableByResident($reservation, $resident);
+
+        try {
+            return $this->transition($reservation, ReservationStatus::CANCELED, $resident);
+        } catch (UnprocessableEntityHttpException) {
+            // Decided or expired in the meantime.
+            throw new BookingRuleViolation(BookingRuleViolation::NOT_CANCELABLE, 'Essa reserva não pode mais ser cancelada.');
+        }
+    }
+
+    /**
+     * The checks of cancelByResident(), without cancelling: the bot asks
+     * them before offering "Cancelar reserva" (#28).
+     *
+     * @throws BookingRuleViolation NOT_CANCELABLE or CANCEL_TOO_LATE
+     */
+    public function assertCancelableByResident(Reservation $reservation, User $resident): void
+    {
         $status = $reservation->statusEnum();
 
         if ($reservation->user_id !== $resident->id
@@ -96,13 +114,6 @@ class ReservationLifecycleService
                     "Essa reserva só pode ser cancelada com pelo menos {$hours}h de antecedência. Fale com o síndico.",
                 );
             }
-        }
-
-        try {
-            return $this->transition($reservation, ReservationStatus::CANCELED, $resident);
-        } catch (UnprocessableEntityHttpException) {
-            // Decided or expired in the meantime.
-            throw new BookingRuleViolation(BookingRuleViolation::NOT_CANCELABLE, 'Essa reserva não pode mais ser cancelada.');
         }
     }
 
