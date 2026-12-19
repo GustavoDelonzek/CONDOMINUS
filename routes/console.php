@@ -18,3 +18,7 @@ Schedule::command('reservations:complete')->hourly()->withoutOverlapping();
 // Retention (#6): deletes the prunable models, today the bot messages
 // older than config('privacy.message_log_retention_months').
 Schedule::command('model:prune')->daily()->withoutOverlapping();
+
+// Failed jobs keep the full payload (e.g. the WhatsApp number a message was
+// sent to), outside the log masking (#6): keep them for 30 days only.
+Schedule::command('queue:prune-failed --hours=720')->daily()->withoutOverlapping();

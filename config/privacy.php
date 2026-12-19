@@ -13,6 +13,12 @@ return [
     | GET /privacidade) shows this same version, so what the resident
     | acknowledged is the policy that was online.
     |
+    | The policy text lives in resources/views/privacy.blade.php and is not
+    | versioned with it: whenever that text changes, bump notice_version
+    | AND policy_updated_at in the same commit (and keep the old text in
+    | git history), or the recorded acknowledgment points to a text the
+    | resident never saw.
+    |
     */
 
     'notice_version' => env('PRIVACY_NOTICE_VERSION', '2026-12-v1'),

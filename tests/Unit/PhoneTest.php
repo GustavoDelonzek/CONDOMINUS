@@ -69,6 +69,9 @@ it('masks phone numbers inside a text, for the logs (#6)', function (string $tex
     'in json' => ['{"to":"+5511987654321"}', '{"to":"+55 11 9****-4321"}'],
     'foreign e164' => ['+351912345678', '+********5678'],
     'two numbers' => ['+5541999998888 e +5511987654321', '+55 41 9****-8888 e +55 11 9****-4321'],
+    'foreign jid' => ['351912345678@s.whatsapp.net', '+********5678@s.whatsapp.net'],
+    'foreign jid with device' => ['351912345678:12@s.whatsapp.net', '+********5678:12@s.whatsapp.net'],
+    'after an underscore' => ['user_5541999998888', 'user_+55 41 9****-8888'],
 ]);
 
 it('leaves ids, dates and short numbers alone', function (string $text) {

@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+{{-- Changed this text? Bump privacy.notice_version and privacy.policy_updated_at
+     (config/privacy.php) in the same commit: residents acknowledge a version. --}}
 <html lang="pt-BR">
 <head>
     <meta charset="utf-8">
