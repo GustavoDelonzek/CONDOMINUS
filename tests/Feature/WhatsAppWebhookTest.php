@@ -198,3 +198,60 @@ describe('deduplication', function () {
             ->and($fake->sent)->toHaveCount(1);
     });
 });
+
+describe('failure paths', function () {
+    it('does not store a secret when Evolution rejects the webhook, and retries on the next connect', function () {
+        $this->instance->forceFill(['webhook_secret_hash' => null])->save();
+        // Fails the first setWebhook, then works.
+        $fake = new class extends App\Services\WhatsApp\FakeWhatsAppProvider
+        {
+            public bool $down = true;
+
+            public function setWebhook(string $instance, string $url, array $headers = []): void
+            {
+                if ($this->down) {
+                    $this->down = false;
+                    throw new RuntimeException('Evolution down');
+                }
+                parent::setWebhook($instance, $url, $headers);
+            }
+        };
+        app()->instance(App\Contracts\WhatsAppProviderInterface::class, $fake);
+
+        actingAsSyndic($this->condo)->postJson('/api/v1/whatsapp/instance')->assertServerError();
+        expect($this->instance->fresh()->webhook_secret_hash)->toBeNull();
+
+        actingAsSyndic($this->condo)->postJson('/api/v1/whatsapp/instance')->assertOk();
+
+        $secret = $fake->webhooks['condo-a']['headers']['X-Webhook-Secret'];
+        expect($this->instance->fresh()->hasWebhookSecret($secret))->toBeTrue();
+    });
+
+    it('lets a redelivery through when the first one could not be queued', function () {
+        Queue::shouldReceive('connection')->andThrow(new RuntimeException('Redis down'));
+
+        postWebhook(evolutionMessage('MSG-5'), $this->secret)->assertServerError();
+
+        Queue::swap(new Illuminate\Support\Testing\Fakes\QueueFake(app()));
+        postWebhook(evolutionMessage('MSG-5'), $this->secret)->assertJsonPath('status', 'queued');
+        Queue::assertPushed(ProcessWhatsAppMessage::class, 1);
+    });
+
+    it('logs "sair" from a known resident, so its redelivery is skipped', function () {
+        $fake = fakeWhatsApp();
+        $user = User::factory()->create(['phone_number' => '+5541999998888']);
+        Membership::factory()->resident()->create(['user_id' => $user->id, 'condominium_id' => $this->condo->id]);
+        Redis::del('session:5541999998888');
+        $message = fn (string $id, string $text) => new ProcessWhatsAppMessage(
+            ['phone' => '5541999998888', 'jid' => '5541999998888@s.whatsapp.net', 'text' => $text, 'message_id' => $id],
+            $this->condo->id, 'condo-a',
+        );
+
+        $message('MSG-A', 'oi')->handle($fake);
+        $message('MSG-B', 'sair')->handle($fake);
+        $message('MSG-B', 'sair')->handle($fake);
+
+        expect(MessageLog::where('provider_message_id', 'MSG-B')->count())->toBe(1)
+            ->and($fake->sent)->toHaveCount(2);
+    });
+});

@@ -10,6 +10,7 @@ use App\Models\Membership;
 use App\Models\MessageLog;
 use App\Models\WhatsappInstance;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class WhatsAppInstanceService
@@ -92,12 +93,26 @@ class WhatsAppInstanceService
      */
     private function configureWebhook(WhatsappInstance $instance): void
     {
-        $url = rtrim(config('whatsapp.internal_url'), '/')
-            .'/api/v1/whatsapp/webhook/'.$instance->instance_id;
+        // One configuration at a time per instance (a double click on
+        // "connect" would otherwise leave Evolution and the database with
+        // different secrets).
+        Cache::lock("whatsapp:webhook:{$instance->id}", 30)->block(10, function () use ($instance) {
+            $instance->refresh();
+            if ($instance->webhook_secret_hash) {
+                return;
+            }
 
-        $secret = $instance->rotateWebhookSecret();
-        $this->whatsapp->setWebhook($instance->instance_id, $url, [
-            VerifyWhatsAppWebhook::HEADER => $secret,
-        ]);
+            $url = rtrim(config('whatsapp.internal_url'), '/')
+                .'/api/v1/whatsapp/webhook/'.$instance->instance_id;
+            $secret = WhatsappInstance::newWebhookSecret();
+
+            // Store the hash only once Evolution has the secret: if this call
+            // fails, the next connect tries again instead of locking the
+            // instance out with a secret Evolution never received.
+            $this->whatsapp->setWebhook($instance->instance_id, $url, [
+                VerifyWhatsAppWebhook::HEADER => $secret,
+            ]);
+            $instance->storeWebhookSecret($secret);
+        });
     }
 }

@@ -96,6 +96,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
         if (in_array(strtolower($text), ['0', 'cancelar', 'sair'])) {
             // Known resident: log the menu sent back like any other reply.
             $this->currentUserId = $this->getSessionData($phone)['user_id'] ?? null;
+            $this->logInbound($phone, $text);
             $this->resetSession($phone);
             $this->sendMainMenu($phone, $whatsapp);
 

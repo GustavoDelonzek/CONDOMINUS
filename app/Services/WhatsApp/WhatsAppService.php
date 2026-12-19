@@ -6,6 +6,7 @@ use App\Contracts\WhatsAppProviderInterface;
 use App\Jobs\ProcessWhatsAppMessage;
 use App\Models\WhatsappInstance;
 use Illuminate\Support\Facades\Cache;
+use Throwable;
 
 class WhatsAppService
 {
@@ -24,29 +25,35 @@ class WhatsAppService
             return false;
         }
 
-        if (! $this->firstDelivery($instance, $messageData['message_id'] ?? null)) {
+        $dedupKey = $this->dedupKey($instance, $messageData['message_id'] ?? null);
+        if ($dedupKey && ! Cache::add($dedupKey, true, now()->addDay())) {
             return false;
         }
 
-        ProcessWhatsAppMessage::dispatch($messageData, $instance->condominium_id, $instance->instance_id);
+        try {
+            ProcessWhatsAppMessage::dispatch($messageData, $instance->condominium_id, $instance->instance_id);
+        } catch (Throwable $e) {
+            // Not queued: free the key so the provider's redelivery goes through.
+            if ($dedupKey) {
+                Cache::forget($dedupKey);
+            }
+
+            throw $e;
+        }
 
         return true;
     }
 
     /**
-     * Whether this is the first time the message reaches us (#14).
+     * Cache key marking a message as already received (#14), or null when
+     * the provider sent no id (such messages cannot be deduplicated).
      *
      * Providers redeliver webhooks they think failed. Cache::add is atomic
-     * (SET NX on Redis), so of two concurrent deliveries only one goes on.
-     * The id is remembered for a day, scoped by instance; messages without
-     * an id cannot be deduplicated and always go on.
+     * (SET NX on Redis, insert-or-ignore on the database store), so of two
+     * concurrent deliveries only one goes on. Keys last a day, per instance.
      */
-    private function firstDelivery(WhatsappInstance $instance, ?string $messageId): bool
+    private function dedupKey(WhatsappInstance $instance, ?string $messageId): ?string
     {
-        if (! $messageId) {
-            return true;
-        }
-
-        return Cache::add("whatsapp:seen:{$instance->instance_id}:{$messageId}", true, now()->addDay());
+        return $messageId ? "whatsapp:seen:{$instance->instance_id}:{$messageId}" : null;
     }
 }

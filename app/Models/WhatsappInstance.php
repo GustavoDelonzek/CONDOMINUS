@@ -33,10 +33,20 @@ class WhatsappInstance extends Model
      */
     public function rotateWebhookSecret(): string
     {
-        $secret = Str::random(48);
-        $this->forceFill(['webhook_secret_hash' => hash('sha256', $secret)])->save();
+        $secret = self::newWebhookSecret();
+        $this->storeWebhookSecret($secret);
 
         return $secret;
+    }
+
+    public static function newWebhookSecret(): string
+    {
+        return Str::random(48);
+    }
+
+    public function storeWebhookSecret(string $secret): void
+    {
+        $this->forceFill(['webhook_secret_hash' => hash('sha256', $secret)])->save();
     }
 
     /**
