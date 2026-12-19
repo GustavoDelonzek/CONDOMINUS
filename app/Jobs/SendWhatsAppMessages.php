@@ -11,6 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -34,6 +35,9 @@ class SendWhatsAppMessages implements ShouldQueue
 
     /** @var list<int> seconds before the 2nd and 3rd attempts */
     public array $backoff = [10, 30];
+
+    /** Below the Redis queue's retry_after (90s), with the 10s HTTP timeout. */
+    public int $timeout = 60;
 
     /**
      * @param  list<OutgoingMessage>  $messages
@@ -64,11 +68,17 @@ class SendWhatsAppMessages implements ShouldQueue
                 throw $e;
             }
 
-            $log?->update([
-                'status' => MessageStatus::SENT,
-                'provider_message_id' => $providerId,
-                'error' => null,
-            ]);
+            // The message is already out: a failure to record it must not
+            // make the job retry and send it again.
+            try {
+                $log?->update([
+                    'status' => MessageStatus::SENT,
+                    'provider_message_id' => $providerId,
+                    'error' => null,
+                ]);
+            } catch (Throwable $e) {
+                report($e);
+            }
         }
     }
 
@@ -77,6 +87,12 @@ class SendWhatsAppMessages implements ShouldQueue
      */
     public function failed(?Throwable $e): void
     {
+        Log::error('WhatsApp messages not sent', [
+            'instance' => $this->instance,
+            'to' => array_values(array_unique(array_map(fn (OutgoingMessage $m) => $m->to, $this->messages))),
+            'error' => $e?->getMessage(),
+        ]);
+
         $ids = array_filter(array_map(fn (OutgoingMessage $m) => $m->messageLogId, $this->messages));
 
         MessageLog::whereIn('id', $ids)

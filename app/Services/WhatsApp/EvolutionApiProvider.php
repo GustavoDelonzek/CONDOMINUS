@@ -65,10 +65,13 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
 
         // throw() turns non-2xx answers into RequestException; connection
         // failures already throw ConnectionException. Both reach the job (#36).
+        // Short timeouts keep a hanging Evolution from holding the worker.
         $response = Http::withHeaders([
             'apikey' => $apiKey,
             'Content-Type' => 'application/json',
         ])
+            ->connectTimeout(5)
+            ->timeout(10)
             ->post("{$url}/message/sendText/{$instance}", [
                 'number' => $remoteJid,
                 'text' => $text,

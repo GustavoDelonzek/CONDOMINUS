@@ -7,7 +7,8 @@ return [
     | WhatsApp Provider
     |--------------------------------------------------------------------------
     |
-    | Which WhatsApp provider the application uses ("evolution" or "zapi").
+    | Which WhatsApp provider the application uses ("evolution", or "fake" to run
+    | the bot without a phone).
     |
     */
 
@@ -28,11 +29,6 @@ return [
     'evolution' => [
         'url' => env('EVOLUTION_API_URL', 'http://evolution_api:8080'),
         'key' => env('EVOLUTION_API_KEY'),
-    ],
-
-    'zapi' => [
-        'instance' => env('ZAPI_INSTANCE'),
-        'token' => env('ZAPI_TOKEN'),
     ],
 
 ];

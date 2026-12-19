@@ -7,7 +7,6 @@ use App\Database\PostgresConnection;
 use App\Enums\WhatsAppProvider;
 use App\Services\WhatsApp\EvolutionApiProvider;
 use App\Services\WhatsApp\FakeWhatsAppProvider;
-use App\Services\WhatsApp\ZApiProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
@@ -31,7 +30,6 @@ class AppServiceProvider extends ServiceProvider
             $provider = WhatsAppProvider::tryFrom(config('whatsapp.provider'));
 
             return match ($provider) {
-                WhatsAppProvider::ZAPI => new ZApiProvider,
                 WhatsAppProvider::EVOLUTION => new EvolutionApiProvider,
                 WhatsAppProvider::FAKE => new FakeWhatsAppProvider,
                 default => new EvolutionApiProvider,

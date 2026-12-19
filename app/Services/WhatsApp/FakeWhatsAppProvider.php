@@ -3,6 +3,7 @@
 namespace App\Services\WhatsApp;
 
 use App\Contracts\WhatsAppProviderInterface;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -17,8 +18,6 @@ class FakeWhatsAppProvider implements WhatsAppProviderInterface
 
     /** @var list<Throwable> failures to throw, one per upcoming send */
     private array $failures = [];
-
-    private int $sequence = 0;
 
     /**
      * Make the next $times sends throw $error (a RuntimeException by default).
@@ -54,7 +53,8 @@ class FakeWhatsAppProvider implements WhatsAppProviderInterface
             throw $failure;
         }
 
-        $id = 'FAKE'.(++$this->sequence);
+        // Unique across worker restarts: provider_message_id is unique.
+        $id = 'FAKE-'.Str::ulid();
         $this->sent[] = compact('instance', 'to', 'text', 'id');
 
         return $id;

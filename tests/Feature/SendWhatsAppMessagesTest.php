@@ -66,8 +66,8 @@ it('sends in order and logs each message as sent with the provider id', function
     expect($this->whatsapp->texts())->toBe(['primeira', 'segunda'])
         ->and(MessageLog::find($first->messageLogId))
         ->status->toBe(MessageStatus::SENT)
-        ->provider_message_id->toBe('FAKE1')
-        ->and(MessageLog::find($second->messageLogId)->provider_message_id)->toBe('FAKE2');
+        ->provider_message_id->toBe($this->whatsapp->sent[0]['id'])
+        ->and(MessageLog::find($second->messageLogId)->provider_message_id)->toBe($this->whatsapp->sent[1]['id']);
 });
 
 it('logs a message as queued until the provider accepts it', function () {
@@ -127,12 +127,68 @@ it('retries a transient failure without sending twice or out of order', function
 
 it('fails at once when the provider rejects the message for good', function () {
     Http::fake(['*' => Http::response(['message' => 'number does not exist'], 400)]);
-    $message = loggedMessage('oi');
+    app()->instance(App\Contracts\WhatsAppProviderInterface::class, new EvolutionApiProvider);
+    $first = loggedMessage('primeira');
+    $second = loggedMessage('segunda');
 
-    $job = (new SendWhatsAppMessages('inst', [$message]))->withFakeQueueInteractions();
+    // Through the queue, so failed() runs as it does in the worker.
+    SendWhatsAppMessages::dispatch('inst', [$first, $second]);
+
+    Http::assertSentCount(1);
+    expect(statusOf($first))->toBe(MessageStatus::FAILED)
+        ->and(statusOf($second))->toBe(MessageStatus::FAILED)
+        ->and(MessageLog::find($first->messageLogId)->error)->toContain('400');
+});
+
+it('marks a permanent failure as failed without throwing for a retry', function () {
+    Http::fake(['*' => Http::response([], 404)]);
+
+    $job = (new SendWhatsAppMessages('inst', [loggedMessage('oi')]))->withFakeQueueInteractions();
     $job->handle(new EvolutionApiProvider);
 
     $job->assertFailed();
+});
+
+it('does not resend when recording the sent status fails', function () {
+    $message = loggedMessage('oi');
+    // Same provider id already taken: the unique index makes the update fail.
+    MessageLog::whereKey(loggedMessage('outra')->messageLogId)->update(['provider_message_id' => 'DUP']);
+    $provider = new class extends App\Services\WhatsApp\FakeWhatsAppProvider
+    {
+        public function sendMessage(string $instance, string $to, string $text): ?string
+        {
+            parent::sendMessage($instance, $to, $text);
+
+            return 'DUP';
+        }
+    };
+
+    (new SendWhatsAppMessages('inst', [$message]))->handle($provider);
+
+    expect($provider->sent)->toHaveCount(1);
+});
+
+it('puts bot replies on the bot queue and answers on the notifications queue', function () {
+    Illuminate\Support\Facades\Queue::fake();
+    App\Models\Membership::factory()->resident()->create([
+        'user_id' => $this->user->id,
+        'condominium_id' => $this->condo->id,
+    ]);
+    Illuminate\Support\Facades\Redis::del('session:5541999998888');
+
+    sendFromWhatsApp('5541999998888@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
+
+    Illuminate\Support\Facades\Queue::assertPushedOn('bot', SendWhatsAppMessages::class);
+});
+
+it('leaves a log entry when messages without a log row fail', function () {
+    Illuminate\Support\Facades\Log::spy();
+
+    (new SendWhatsAppMessages('inst', [new OutgoingMessage('5521900001111', 'oi')]))
+        ->failed(new RuntimeException('timeout'));
+
+    Illuminate\Support\Facades\Log::shouldHaveReceived('error')
+        ->withArgs(fn ($message, $context) => $context['to'] === ['5521900001111'] && $context['error'] === 'timeout');
 });
 
 it('retries rate limiting instead of failing at once', function () {
@@ -171,8 +227,16 @@ describe('bot', function () {
 
         $outbound = MessageLog::where('direction', 'outbound')->sole();
         expect($outbound->status)->toBe(MessageStatus::SENT)
-            ->and($outbound->provider_message_id)->toBe('FAKE1')
+            ->and($outbound->provider_message_id)->toBe($this->whatsapp->sent[0]['id'])
             ->and(MessageLog::where('direction', 'inbound')->sole()->status)->toBe(MessageStatus::RECEIVED);
+    });
+
+    it('logs the menu sent back when a resident cancels', function () {
+        sendFromWhatsApp('5541999998888@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
+        sendFromWhatsApp('5541999998888@s.whatsapp.net', 'sair', $this->condo, $this->whatsapp);
+
+        expect(MessageLog::where('direction', 'outbound')->count())->toBe(2)
+            ->and(count($this->whatsapp->sent))->toBe(2);
     });
 
     it('logs its replies as failed when the provider fails', function () {
@@ -229,6 +293,15 @@ describe('occurrence answer', function () {
             ->instance->toBe('condo-inst')
             ->to->toBe('554199998888@s.whatsapp.net')
             ->and(MessageLog::sole()->status)->toBe(MessageStatus::SENT);
+    });
+
+    it('is queued on the notifications queue', function () {
+        Illuminate\Support\Facades\Queue::fake();
+        connectInstance($this->condo, 'condo-inst');
+
+        answer($this->occurrence);
+
+        Illuminate\Support\Facades\Queue::assertPushedOn('notifications', SendWhatsAppMessages::class);
     });
 
     it('goes to the number without "+" when the JID is unknown', function () {
