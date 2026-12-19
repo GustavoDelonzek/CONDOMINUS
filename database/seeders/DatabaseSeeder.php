@@ -12,7 +12,6 @@ use App\Models\Reservation;
 use App\Models\Unit;
 use App\Models\User;
 use App\Support\Phone;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 /**
@@ -24,7 +23,7 @@ use Illuminate\Database\Seeder;
  */
 class DatabaseSeeder extends Seeder
 {
-    use WithoutModelEvents;
+    // Model events stay on: protocol numbers (#35) are assigned on creating.
 
     private const DEFAULT_PASSWORD = 'password123';
 

@@ -16,6 +16,8 @@ class OccurrenceResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'number' => $this->number,
+            'protocol' => $this->protocol,
             'condominium_id' => $this->condominium_id,
             'category' => $this->category,
             'description' => $this->description,
