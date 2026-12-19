@@ -1,0 +1,196 @@
+<?php
+
+use App\Enums\MessageStatus;
+use App\Models\CommonArea;
+use App\Models\Condominium;
+use App\Models\Membership;
+use App\Models\MessageLog;
+use App\Models\Occurrence;
+use App\Models\Reservation;
+use App\Models\Unit;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Redis;
+
+/*
+|--------------------------------------------------------------------------
+| Characterization of the current bot (S2, item 7)
+|--------------------------------------------------------------------------
+|
+| Pins down what ProcessWhatsAppMessage does today, happy paths first, so
+| the engine rewrite (#43, S3) can be checked against it. When #43 changes
+| a behavior on purpose (titles, Portuguese status, "cancelar"), update the
+| test here in the same PR, so the change is visible in review.
+|
+*/
+
+const BRUNO_JID = '5541977776666@s.whatsapp.net';
+
+beforeEach(function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-19 10:00', 'America/Sao_Paulo'));
+    $this->condo = Condominium::factory()->create();
+    $this->unit = Unit::factory()->create(['condominium_id' => $this->condo->id]);
+    $this->bruno = User::factory()->create(['phone_number' => '+5541977776666', 'full_name' => 'Bruno']);
+    Membership::factory()->resident()->create([
+        'user_id' => $this->bruno->id,
+        'condominium_id' => $this->condo->id,
+        'unit_id' => $this->unit->id,
+    ]);
+    Redis::del('session:5541977776666');
+    $this->whatsapp = fakeWhatsApp();
+});
+
+/** Send the texts in order and return every reply the bot sent. */
+function brunoSays(string ...$texts): array
+{
+    foreach ($texts as $text) {
+        sendFromWhatsApp(BRUNO_JID, $text, test()->condo, test()->whatsapp);
+    }
+
+    return test()->whatsapp->texts();
+}
+
+it('answers the first message with the main menu', function () {
+    $replies = brunoSays('oi');
+
+    expect($replies)->toHaveCount(1)
+        ->and($replies[0])->toContain('1 - Registrar Ocorrência')
+        ->toContain('2 - Fazer Reserva')
+        ->toContain('3 - Consultar Protocolo')
+        ->toContain('4 - Falar com Atendente');
+});
+
+it('registers an occurrence: title, description, photo step, protocol', function () {
+    $replies = brunoSays('oi', '1', 'Vazamento', 'Água no teto da garagem', 'pular');
+
+    expect($replies[1])->toContain('Digite um título curto')
+        ->and($replies[2])->toContain('descreva o que aconteceu')
+        ->and($replies[3])->toContain("envie uma foto (ou digite 'pular')")
+        ->and($replies[4])->toContain('Ocorrência registrada com sucesso!')->toContain('OC-1')
+        ->and($replies[5])->toBe('Posso te ajudar com mais alguma coisa? (Sim/Não)');
+
+    expect(Occurrence::sole())
+        ->user_id->toBe($this->bruno->id)
+        ->unit_id->toBe($this->unit->id)
+        ->category->toBe('WhatsApp')
+        ->channel->toBe('whatsapp')
+        ->description->toBe('[Vazamento] Água no teto da garagem')
+        ->status->toBe('open');
+});
+
+it('books a reservation with automatic confirmation', function () {
+    $area = CommonArea::factory()->create([
+        'condominium_id' => $this->condo->id,
+        'name' => 'Salão de festas',
+        'booking_rules' => ['max_duration_hours' => 4, 'requires_approval' => false],
+    ]);
+
+    $replies = brunoSays('oi', '2', '1', '20/12/2026', '15:00');
+
+    expect($replies[1])->toContain('1 - Salão de festas')
+        ->and($replies[2])->toContain('Qual dia')
+        ->and($replies[3])->toContain('horário de início')
+        ->and($replies[4])->toContain('Reserva confirmada!')->toContain('RS-1')->toContain('Salão de festas');
+
+    expect(Reservation::sole())
+        ->common_area_id->toBe($area->id)
+        ->status->toBe('confirmed')
+        ->and(Reservation::sole()->end_time->diffInHours(Reservation::sole()->start_time, true))->toEqual(4);
+});
+
+it('leaves a reservation pending when the area requires approval', function () {
+    CommonArea::factory()->create([
+        'condominium_id' => $this->condo->id,
+        'booking_rules' => ['requires_approval' => true],
+    ]);
+
+    $replies = brunoSays('oi', '2', '1', '20/12/2026', '15:00');
+
+    expect(end($replies) === 'Posso te ajudar com mais alguma coisa? (Sim/Não)')->toBeTrue()
+        ->and($replies[4])->toContain('Aguardando aprovação do síndico')
+        ->and(Reservation::sole()->status)->toBe('pending');
+});
+
+it('refuses a time slot that overlaps a confirmed reservation', function () {
+    $area = CommonArea::factory()->create([
+        'condominium_id' => $this->condo->id,
+        'booking_rules' => ['max_duration_hours' => 2, 'requires_approval' => false],
+    ]);
+    Reservation::factory()->create([
+        'condominium_id' => $this->condo->id,
+        'common_area_id' => $area->id,
+        'status' => 'confirmed',
+        'start_time' => CarbonImmutable::parse('2026-12-20 15:00', 'America/Sao_Paulo'),
+        'end_time' => CarbonImmutable::parse('2026-12-20 17:00', 'America/Sao_Paulo'),
+    ]);
+
+    $replies = brunoSays('oi', '2', '1', '20/12/2026', '16:00');
+
+    expect(end($replies))->toContain('esse horário já está ocupado')
+        ->and(Reservation::count())->toBe(1);
+});
+
+it('hands over to a person and ends the session on option 4', function () {
+    $replies = brunoSays('oi', '4', 'oi');
+
+    expect($replies[1])->toContain('Atendimento Humano')
+        // Nobody is notified today (#12); the next message starts over.
+        ->and($replies[2])->toContain('1 - Registrar Ocorrência');
+});
+
+it('says goodbye on "não" and shows the menu again on "sim"', function () {
+    brunoSays('oi', '1', 'Barulho', 'Som alto às 23h', 'pular', 'sim');
+    expect($this->whatsapp->lastText())->toContain('1 - Registrar Ocorrência');
+
+    brunoSays('3', 'OC-1', 'não');
+    expect($this->whatsapp->lastText())->toBe('Tudo certo! Fico à disposição. Até mais 👋');
+});
+
+it('repeats the menu after an invalid option', function () {
+    $replies = brunoSays('oi', '9');
+
+    expect($replies[1])->toBe("Opção inválida. Escolha de 1 a 4 ou digite 'sair'.")
+        ->and($replies[2])->toContain('1 - Registrar Ocorrência');
+});
+
+it('goes back to the menu from the middle of a flow on "sair"', function () {
+    $replies = brunoSays('oi', '1', 'Vazamento', 'sair');
+
+    expect(end($replies))->toContain('1 - Registrar Ocorrência')
+        ->and(Occurrence::count())->toBe(0);
+});
+
+it('tells an unknown number to contact the administration, without logging', function () {
+    sendFromWhatsApp('5521911112222@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
+
+    expect($this->whatsapp->lastText())->toBe('Olá! Não encontramos o seu número em nosso sistema. Entre em contato com a administração.')
+        ->and(MessageLog::count())->toBe(0);
+});
+
+it('tells a user without an active membership here to contact the syndic', function () {
+    $other = User::factory()->create(['phone_number' => '+5541955554444', 'full_name' => 'Carla']);
+    Membership::factory()->resident()->inactive()->create(['user_id' => $other->id, 'condominium_id' => $this->condo->id]);
+    Redis::del('session:5541955554444');
+
+    sendFromWhatsApp('5541955554444@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
+
+    expect($this->whatsapp->lastText())->toContain('Olá, Carla! Você não tem nenhum vínculo ativo neste condomínio');
+});
+
+it('keeps the resident options away from a syndic without a unit', function () {
+    $syndic = User::factory()->create(['phone_number' => '+5541933332222']);
+    Membership::factory()->syndic()->create(['user_id' => $syndic->id, 'condominium_id' => $this->condo->id]);
+    Redis::del('session:5541933332222');
+
+    sendFromWhatsApp('5541933332222@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
+    sendFromWhatsApp('5541933332222@s.whatsapp.net', '1', $this->condo, $this->whatsapp);
+
+    expect($this->whatsapp->texts()[1])->toContain('exclusiva para moradores vinculados a uma unidade');
+});
+
+it('logs both directions of the conversation', function () {
+    brunoSays('oi', '9');
+
+    expect(MessageLog::where('direction', 'inbound')->count())->toBe(2)
+        ->and(MessageLog::where('direction', 'outbound')->where('status', MessageStatus::SENT->value)->count())->toBe(3);
+});
