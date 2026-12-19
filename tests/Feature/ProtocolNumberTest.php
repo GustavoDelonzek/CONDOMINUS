@@ -8,7 +8,6 @@ use App\Models\Unit;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Redis;
 
 /*
 | Short protocol per condominium and lookup restricted to the resident (#35).
@@ -25,7 +24,6 @@ beforeEach(function () {
         'condominium_id' => $this->condo->id,
         'unit_id' => $this->unit->id,
     ]);
-    Redis::del('session:5541999998888');
     $this->whatsapp = fakeWhatsApp();
 });
 

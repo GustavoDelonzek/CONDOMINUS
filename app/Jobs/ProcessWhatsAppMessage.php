@@ -113,21 +113,21 @@ class ProcessWhatsAppMessage implements ShouldQueue
         }
 
         $this->userId = $user->id;
-        $input = new Input($this->messageData['text']);
-        $this->logInbound($phone, $input->text);
+        $input = new Input($this->messageData['text'] ?? '', $this->messageData['type'] ?? 'text');
+        $this->logInbound($phone, $input->forLog());
 
-        $membership = Membership::where('user_id', $user->id)
+        $memberships = Membership::where('user_id', $user->id)
             ->where('condominium_id', $this->condominiumId)
             ->where('is_active', true)
-            ->first();
+            ->get();
 
-        if (! $membership) {
+        if ($memberships->isEmpty()) {
             $this->reply($phone, Messages::noMembership($user->full_name));
 
             return;
         }
 
-        foreach (app(BotEngine::class)->handle($membership, $phone, $input) as $text) {
+        foreach (app(BotEngine::class)->handle($memberships, $phone, $input) as $text) {
             $this->reply($phone, $text);
         }
     }

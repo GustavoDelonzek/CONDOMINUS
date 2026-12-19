@@ -42,17 +42,63 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
              ?? data_get($payload, 'data.message.message.conversation')
              ?? data_get($payload, 'data.message.message.extendedTextMessage.text');
 
-        if ($phone === '' || $text === null || $text === '') {
+        $type = $text !== null && $text !== '' ? 'text' : $this->mediaType($payload);
+
+        // Reactions, edits, deletions and receipts are not messages to answer.
+        if ($phone === '' || $type === null) {
             return null;
         }
 
         return [
             'phone' => $phone,
             'jid' => $remoteJid,
-            'text' => $text,
+            // Media keep their caption, when there is one (#34).
+            'type' => $type,
+            'text' => $type === 'text' ? $text : (string) $this->caption($payload),
             // Provider id of the message, for deduplication (#14).
             'message_id' => data_get($payload, 'data.key.id'),
         ];
+    }
+
+    /**
+     * Kind of a message without text, or null when it is none the bot
+     * should answer.
+     */
+    private function mediaType(array $payload): ?string
+    {
+        $message = data_get($payload, 'data.message') ?? [];
+        $kinds = [
+            'imageMessage' => 'image',
+            'audioMessage' => 'audio',
+            'pttMessage' => 'audio',
+            'stickerMessage' => 'sticker',
+            'videoMessage' => 'video',
+            'documentMessage' => 'document',
+            'documentWithCaptionMessage' => 'document',
+            'locationMessage' => 'location',
+            'contactMessage' => 'contact',
+        ];
+
+        foreach ($kinds as $key => $kind) {
+            if (isset($message[$key]) || isset($message['message'][$key])) {
+                return $kind;
+            }
+        }
+
+        return null;
+    }
+
+    private function caption(array $payload): ?string
+    {
+        foreach (['imageMessage', 'videoMessage', 'documentMessage'] as $key) {
+            $caption = data_get($payload, "data.message.{$key}.caption")
+                ?? data_get($payload, "data.message.message.{$key}.caption");
+            if ($caption !== null) {
+                return $caption;
+            }
+        }
+
+        return null;
     }
 
     public function sendMessage(string $instance, string $to, string $text): ?string

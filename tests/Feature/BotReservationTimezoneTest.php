@@ -7,7 +7,6 @@ use App\Models\Reservation;
 use App\Models\Unit;
 use App\Models\User;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Redis;
 
 /*
 | The bot reads dates and times in the condominium's zone (#37).
@@ -38,7 +37,6 @@ beforeEach(function () {
         ],
     ]);
 
-    Redis::del('session:5541988887777');
     $this->whatsapp = fakeWhatsApp();
 });
 

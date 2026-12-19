@@ -10,7 +10,6 @@ use App\Models\Reservation;
 use App\Models\Unit;
 use App\Models\User;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\Redis;
 
 /*
 |--------------------------------------------------------------------------
@@ -20,7 +19,8 @@ use Illuminate\Support\Facades\Redis;
 | Pins down what ProcessWhatsAppMessage does today, happy paths first, so
 | the engine rewrite (#43, S3) can be checked against it. When #43 changes
 | a behavior on purpose (titles, Portuguese status, "cancelar"), update the
-| test here in the same PR, so the change is visible in review.
+| test here in the same PR, so the change is visible in review. The
+| changes of #34 (PR 3 of #43) are marked with "#34".
 |
 */
 
@@ -36,7 +36,6 @@ beforeEach(function () {
         'condominium_id' => $this->condo->id,
         'unit_id' => $this->unit->id,
     ]);
-    Redis::del('session:5541977776666');
     $this->whatsapp = fakeWhatsApp();
 });
 
@@ -149,15 +148,19 @@ it('says goodbye on "não" and shows the menu again on "sim"', function () {
 it('repeats the menu after an invalid option', function () {
     $replies = brunoSays('oi', '9');
 
-    expect($replies[1])->toBe("Opção inválida. Escolha de 1 a 4 ou digite 'sair'.")
+    expect($replies[1])->toBe('Opção inválida. Responda com o número de 1 a 4.')
         ->and($replies[2])->toContain('1 - Registrar Ocorrência');
 });
 
 it('goes back to the menu from the middle of a flow on "sair"', function () {
     $replies = brunoSays('oi', '1', 'Vazamento', 'sair');
 
-    expect(end($replies))->toContain('1 - Registrar Ocorrência')
+    // #34: says the task was cancelled, and the next answer is an option.
+    expect($replies[3])->toBe('Tudo bem, cancelei. Nada foi registrado.')
+        ->and(end($replies))->toContain('1 - Registrar Ocorrência')
         ->and(Occurrence::count())->toBe(0);
+
+    expect(brunoSays('1')[5])->toContain('Digite um título curto');
 });
 
 it('tells an unknown number to contact the administration, without logging', function () {
@@ -170,7 +173,6 @@ it('tells an unknown number to contact the administration, without logging', fun
 it('tells a user without an active membership here to contact the syndic', function () {
     $other = User::factory()->create(['phone_number' => '+5541955554444', 'full_name' => 'Carla']);
     Membership::factory()->resident()->inactive()->create(['user_id' => $other->id, 'condominium_id' => $this->condo->id]);
-    Redis::del('session:5541955554444');
 
     sendFromWhatsApp('5541955554444@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
 
@@ -180,7 +182,6 @@ it('tells a user without an active membership here to contact the syndic', funct
 it('keeps the resident options away from a syndic without a unit', function () {
     $syndic = User::factory()->create(['phone_number' => '+5541933332222']);
     Membership::factory()->syndic()->create(['user_id' => $syndic->id, 'condominium_id' => $this->condo->id]);
-    Redis::del('session:5541933332222');
 
     sendFromWhatsApp('5541933332222@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
     sendFromWhatsApp('5541933332222@s.whatsapp.net', '1', $this->condo, $this->whatsapp);

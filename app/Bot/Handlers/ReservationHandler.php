@@ -7,6 +7,7 @@ use App\Bot\BotState;
 use App\Bot\ConversationOutcome;
 use App\Bot\Input;
 use App\Bot\Messages;
+use App\Bot\Options;
 use App\Bot\Transition;
 use App\Models\BotConversation;
 use App\Models\CommonArea;
@@ -24,6 +25,10 @@ use Throwable;
  */
 class ReservationHandler implements StateHandler
 {
+    public const DATE_PROMPT = "Qual dia você quer reservar? (Exemplo: 25/12, 'hoje' ou 'amanhã'):";
+
+    public const TIME_PROMPT = 'Qual o horário de início? (Exemplo: 14:00):';
+
     public function handle(BotConversation $conversation, Input $input, BotContext $context): Transition
     {
         return match ($conversation->state) {
@@ -33,16 +38,28 @@ class ReservationHandler implements StateHandler
         };
     }
 
+    public function back(BotConversation $conversation, BotContext $context): ?Transition
+    {
+        return match ($conversation->state) {
+            BotState::RESERVATION_DATE => Transition::reply(MenuHandler::areaList($conversation->data['available_areas'] ?? []))
+                ->to(BotState::RESERVATION_AREA),
+            BotState::RESERVATION_TIME => Transition::reply(self::DATE_PROMPT)->to(BotState::RESERVATION_DATE),
+            default => null,
+        };
+    }
+
     private function area(BotConversation $conversation, Input $input): Transition
     {
         $data = $conversation->data;
-        $index = (int) $input->text - 1;
+        $areaIds = $data['available_areas'] ?? [];
+        $names = CommonArea::whereIn('id', $areaIds)->pluck('name', 'id');
+        $index = Options::pick($input, array_map(fn ($id) => $names[$id] ?? '', $areaIds));
 
-        if (! isset($data['available_areas'][$index])) {
-            return Transition::reply('Opção inválida. Selecione um número da lista.')->invalid();
+        if ($index === null) {
+            return Transition::reply('Opção inválida. Responda com o número da área na lista.')->invalid();
         }
 
-        return Transition::reply('Qual dia você quer reservar? (Formato: DD/MM/AAAA):')
+        return Transition::reply(self::DATE_PROMPT)
             ->to(BotState::RESERVATION_DATE, [...$data, 'common_area_id' => $data['available_areas'][$index]]);
     }
 
@@ -58,7 +75,7 @@ class ReservationHandler implements StateHandler
             return Transition::reply('Essa data já passou. Informe hoje ou uma data futura.')->invalid();
         }
 
-        return Transition::reply('Qual o horário de início? (Exemplo: 14:00):')
+        return Transition::reply(self::TIME_PROMPT)
             ->to(BotState::RESERVATION_TIME, [...$conversation->data, 'date' => $date->format('Y-m-d')]);
     }
 

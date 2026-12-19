@@ -101,7 +101,8 @@ it('counts invalid inputs', function () {
 it('records a cancelled flow', function () {
     engineAnaSays('oi', '1', 'Vazamento', 'sair');
 
-    expect(BotConversation::sole())
+    expect(engineOpenConversation())->state->toBe(BotState::MENU)->flow->toBeNull();
+    expect(BotConversation::whereNotNull('ended_at')->sole())
         ->flow->toBe(BotFlow::OCCURRENCE)
         ->outcome->toBe(ConversationOutcome::CANCELLED)
         ->message_count->toBe(4)

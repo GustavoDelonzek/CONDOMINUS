@@ -75,9 +75,9 @@ function fakeWhatsApp(): FakeWhatsAppProvider
 /**
  * Run the bot job synchronously for a message coming from $jid.
  */
-function sendFromWhatsApp(string $jid, string $text, Condominium $condo, WhatsAppProviderInterface $whatsapp): void
+function sendFromWhatsApp(string $jid, string $text, Condominium $condo, WhatsAppProviderInterface $whatsapp, string $type = 'text'): void
 {
     $phone = explode('@', $jid)[0];
-    (new ProcessWhatsAppMessage(['phone' => $phone, 'jid' => $jid, 'text' => $text], $condo->id, 'test'))
+    (new ProcessWhatsAppMessage(['phone' => $phone, 'jid' => $jid, 'type' => $type, 'text' => $text], $condo->id, 'test'))
         ->handle();
 }

@@ -14,4 +14,10 @@ use App\Models\BotConversation;
 interface StateHandler
 {
     public function handle(BotConversation $conversation, Input $input, BotContext $context): Transition;
+
+    /**
+     * "voltar": the previous step of the flow, asked again; or null when
+     * there is none, and the resident goes back to the menu.
+     */
+    public function back(BotConversation $conversation, BotContext $context): ?Transition;
 }

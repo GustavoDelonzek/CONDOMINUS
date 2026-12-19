@@ -2,6 +2,8 @@
 
 namespace App\Bot;
 
+use Illuminate\Support\Str;
+
 /**
  * A message from the resident, as the engine sees it.
  */
@@ -9,14 +11,37 @@ final class Input
 {
     public readonly string $text;
 
-    public function __construct(string $text)
+    /**
+     * @param  string  $type  text, or the kind of media (image, audio, sticker...)
+     */
+    public function __construct(string $text, public readonly string $type = 'text')
     {
         $this->text = trim($text);
     }
 
-    /** Lower case, for matching commands and yes/no answers. */
+    public function isText(): bool
+    {
+        return $this->type === 'text';
+    }
+
+    /** Lower case without accents, for matching commands and options. */
     public function normalized(): string
     {
-        return mb_strtolower($this->text);
+        return self::normalize($this->text);
+    }
+
+    public static function normalize(string $text): string
+    {
+        return Str::lower(Str::ascii(trim($text)));
+    }
+
+    /** What message_logs shows for it. */
+    public function forLog(): string
+    {
+        if ($this->isText()) {
+            return $this->text;
+        }
+
+        return "[{$this->type}]".($this->text !== '' ? " {$this->text}" : '');
     }
 }

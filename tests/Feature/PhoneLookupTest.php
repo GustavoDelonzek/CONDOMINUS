@@ -5,7 +5,6 @@ use App\Models\Membership;
 use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\Redis;
 
 /*
 | Phone numbers in E.164 and resident lookup by WhatsApp (#38).
@@ -19,7 +18,6 @@ beforeEach(function () {
         'condominium_id' => $this->condo->id,
         'unit_id' => Unit::factory()->create(['condominium_id' => $this->condo->id])->id,
     ]);
-    Redis::del('session:554199998888', 'session:5541999998888', 'session:5541000000000');
 });
 
 it('finds the resident when the JID lacks the ninth digit', function () {
