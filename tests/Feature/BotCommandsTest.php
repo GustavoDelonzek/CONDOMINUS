@@ -65,7 +65,7 @@ describe('cancel', function () {
 
         expect($replies[0])->toBe('Tudo bem, cancelei. Nada foi registrado.')
             ->and($replies[1])->toContain('1 - Registrar Ocorrência')
-            ->and($replies[2])->toContain('Digite um título curto');
+            ->and($replies[2])->toContain('Qual é o assunto?');
     });
 
     it('accepts "menu" and "0" too, ignoring case and accents', function () {
@@ -88,7 +88,7 @@ describe('cancel', function () {
         caioSays('oi', '3', 'OC-9');
 
         expect(caioSays('menu')[0])->toContain('1 - Registrar Ocorrência')
-            ->and(caioSays('1')[0])->toContain('Digite um título curto');
+            ->and(caioSays('1')[0])->toContain('Qual é o assunto?');
     });
 });
 
@@ -97,10 +97,12 @@ describe('voltar', function () {
         caioSays('oi', '1', 'Vazamento', 'Água');
 
         expect(caioSays('voltar')[0])->toBe('Agora, descreva o que aconteceu em detalhes:')
-            ->and(caioSays('voltar')[0])->toContain('Digite um título curto');
+            ->and(caioSays('voltar')[0])->toContain('Qual é o assunto?');
 
-        caioSays('Infiltração', 'Parede molhada', 'pular');
-        expect(Occurrence::sole()->description)->toBe('[Infiltração] Parede molhada');
+        caioSays('Limpeza', 'Lixo no hall', '1');
+        expect(Occurrence::sole())
+            ->category->value->toBe('cleaning')
+            ->description->toBe('Lixo no hall');
     });
 
     it('lists the areas again from the date step', function () {
@@ -129,9 +131,9 @@ it('hands over to a person from the middle of a flow', function () {
 });
 
 it('does not take a command inside a longer text', function () {
-    caioSays('oi', '1');
+    caioSays('oi', '1', 'Barulho');
 
-    expect(caioSays('O síndico não responde')[0])->toBe('Agora, descreva o que aconteceu em detalhes:');
+    expect(caioSays('O síndico não responde')[0])->toContain('Confira sua ocorrência');
 });
 
 describe('media', function () {
@@ -143,7 +145,7 @@ describe('media', function () {
         expect($replies)->toBe(['Ainda não entendo áudios, figurinhas, vídeos ou arquivos. Por favor, responda por texto.'])
             ->and(MessageLog::where('direction', 'inbound')->latest('id')->pluck('content'))->toContain('[audio]')
             ->and(BotConversation::sole()->invalid_input_count)->toBe(1)
-            ->and(BotConversation::sole()->state)->toBe(BotState::OCCURRENCE_TITLE);
+            ->and(BotConversation::sole()->state)->toBe(BotState::OCCURRENCE_CATEGORY);
     });
 
     it('answers a sticker sent as the first message, then shows the menu', function () {
@@ -153,17 +155,26 @@ describe('media', function () {
             ->and($replies[1])->toContain('1 - Registrar Ocorrência');
     });
 
-    it('takes a photo at the photo step and registers the occurrence', function () {
+    // #40: the photo step waits for #11, out of the flow until then.
+    it('does not take a photo while photos are not stored', function () {
         caioSays('oi', '1', 'Vazamento', 'Água no teto');
 
-        $replies = caioSends('image', 'olha só');
+        expect(caioSends('image')[0])->toContain('Ainda não entendo')
+            ->and(BotConversation::sole()->state)->toBe(BotState::OCCURRENCE_CONFIRM)
+            ->and(Occurrence::count())->toBe(0);
+    });
 
-        expect($replies[0])->toContain('Ocorrência registrada com sucesso!')
-            ->and(Occurrence::count())->toBe(1);
+    it('moves on to the summary from the photo step kept for #11', function () {
+        caioSays('oi', '1', 'Vazamento', 'Água no teto');
+        BotConversation::sole()->update(['state' => BotState::OCCURRENCE_PHOTO]);
+
+        expect(caioSends('image', 'olha só')[0])->toContain('Confira sua ocorrência')
+            ->and(BotConversation::sole()->state)->toBe(BotState::OCCURRENCE_CONFIRM);
     });
 
     it('asks for a photo again when an audio arrives at the photo step', function () {
         caioSays('oi', '1', 'Vazamento', 'Água no teto');
+        BotConversation::sole()->update(['state' => BotState::OCCURRENCE_PHOTO]);
 
         expect(caioSends('audio')[0])->toContain('Aqui só consigo receber uma foto')
             ->and(Occurrence::count())->toBe(0);
@@ -171,7 +182,7 @@ describe('media', function () {
 });
 
 it('shows the status in Portuguese', function () {
-    caioSays('oi', '1', 'Vazamento', 'Água', 'pular');
+    caioSays('oi', '1', 'Vazamento', 'Água', '1');
     Occurrence::sole()->update(['status' => 'in_progress']);
     $area = CommonArea::factory()->create(['condominium_id' => $this->condo->id]);
     Reservation::factory()->create([
@@ -190,7 +201,7 @@ describe('options by name (#30)', function () {
     it('picks a menu option by its name', function () {
         caioSays('oi');
 
-        expect(caioSays('Ocorrência')[0])->toContain('Digite um título curto');
+        expect(caioSays('Ocorrência')[0])->toContain('Qual é o assunto?');
     });
 
     it('picks an area by part of its name', function () {
@@ -236,7 +247,7 @@ describe('several units (#13)', function () {
 
         expect(caioSays($choice)[0])->toContain('1 - Registrar Ocorrência');
 
-        caioSays('1', 'Vazamento', 'Água', 'pular');
+        caioSays('1', 'Vazamento', 'Água', '1');
         expect(Occurrence::sole()->unit_id)->toBe($this->second->id);
     });
 

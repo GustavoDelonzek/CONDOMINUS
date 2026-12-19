@@ -12,7 +12,7 @@ beforeEach(function () {
 });
 
 it('closes idle conversations as abandoned at their deadline', function () {
-    $idle = BotConversation::factory()->create(['flow' => BotFlow::OCCURRENCE, 'state' => BotState::OCCURRENCE_TITLE]);
+    $idle = BotConversation::factory()->create(['flow' => BotFlow::OCCURRENCE, 'state' => BotState::OCCURRENCE_CATEGORY]);
     $this->travel(20)->minutes();
     $active = BotConversation::factory()->create();
     $this->travel(15)->minutes();

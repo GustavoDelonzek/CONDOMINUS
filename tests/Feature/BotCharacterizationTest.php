@@ -59,21 +59,22 @@ it('answers the first message with the main menu', function () {
         ->toContain('4 - Falar com Atendente');
 });
 
-it('registers an occurrence: title, description, photo step, protocol', function () {
-    $replies = brunoSays('oi', '1', 'Vazamento', 'Água no teto da garagem', 'pular');
+// #40: category instead of title, and a summary to confirm.
+it('registers an occurrence: category, description, confirmation, protocol', function () {
+    $replies = brunoSays('oi', '1', '5', 'Água no teto da garagem', '1');
 
-    expect($replies[1])->toContain('Digite um título curto')
+    expect($replies[1])->toContain('Qual é o assunto?')->toContain('5 - Vazamento')
         ->and($replies[2])->toContain('descreva o que aconteceu')
-        ->and($replies[3])->toContain("envie uma foto (ou digite 'pular')")
+        ->and($replies[3])->toContain('Confira sua ocorrência')
         ->and($replies[4])->toContain('Ocorrência registrada com sucesso!')->toContain('OC-1')
         ->and($replies[5])->toBe('Posso te ajudar com mais alguma coisa? (Sim/Não)');
 
     expect(Occurrence::sole())
         ->user_id->toBe($this->bruno->id)
         ->unit_id->toBe($this->unit->id)
-        ->category->toBe('WhatsApp')
+        ->category->toBe(App\Enums\OccurrenceCategory::LEAK)
         ->channel->toBe('whatsapp')
-        ->description->toBe('[Vazamento] Água no teto da garagem')
+        ->description->toBe('Água no teto da garagem')
         ->status->toBe('open');
 });
 
@@ -138,7 +139,7 @@ it('hands over to a person and ends the session on option 4', function () {
 });
 
 it('says goodbye on "não" and shows the menu again on "sim"', function () {
-    brunoSays('oi', '1', 'Barulho', 'Som alto às 23h', 'pular', 'sim');
+    brunoSays('oi', '1', 'Barulho', 'Som alto às 23h', '1', 'sim');
     expect($this->whatsapp->lastText())->toContain('1 - Registrar Ocorrência');
 
     brunoSays('3', 'OC-1', 'não');
@@ -160,7 +161,7 @@ it('goes back to the menu from the middle of a flow on "sair"', function () {
         ->and(end($replies))->toContain('1 - Registrar Ocorrência')
         ->and(Occurrence::count())->toBe(0);
 
-    expect(brunoSays('1')[5])->toContain('Digite um título curto');
+    expect(brunoSays('1')[5])->toContain('Qual é o assunto?');
 });
 
 it('tells an unknown number to contact the administration, without logging', function () {

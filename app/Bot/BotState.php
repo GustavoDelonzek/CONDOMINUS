@@ -9,9 +9,11 @@ enum BotState: string
 {
     case MENU = 'menu';
     case UNIT_CHOICE = 'unit_choice';
-    case OCCURRENCE_TITLE = 'occurrence_title';
+    case OCCURRENCE_CATEGORY = 'occurrence_category';
     case OCCURRENCE_DESCRIPTION = 'occurrence_description';
+    /** Ready for the photo of #11; not in the flow yet. */
     case OCCURRENCE_PHOTO = 'occurrence_photo';
+    case OCCURRENCE_CONFIRM = 'occurrence_confirm';
     case RESERVATION_AREA = 'reservation_area';
     case RESERVATION_DATE = 'reservation_date';
     case RESERVATION_TIME = 'reservation_time';

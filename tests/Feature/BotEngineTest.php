@@ -67,7 +67,7 @@ it('opens a conversation at the menu on the first message, counting it', functio
 });
 
 it('records a completed occurrence and continues in a new conversation', function () {
-    engineAnaSays('oi', '1', 'Vazamento', 'Água no teto', 'pular');
+    engineAnaSays('oi', '1', 'Vazamento', 'Água no teto', '1');
 
     $done = BotConversation::whereNotNull('ended_at')->sole();
     expect($done)
@@ -85,8 +85,8 @@ it('keeps the answers of the flow in the conversation data', function () {
     engineAnaSays('oi', '1', 'Vazamento', 'Água no teto');
 
     expect(engineOpenConversation())
-        ->state->toBe(BotState::OCCURRENCE_PHOTO)
-        ->data->toEqual(['title' => 'Vazamento', 'description' => 'Água no teto']);
+        ->state->toBe(BotState::OCCURRENCE_CONFIRM)
+        ->data->toEqual(['category' => 'leak', 'description' => 'Água no teto']);
 });
 
 it('counts invalid inputs', function () {
@@ -95,7 +95,7 @@ it('counts invalid inputs', function () {
     expect(engineOpenConversation())
         ->invalid_input_count->toBe(2)
         ->message_count->toBe(4)
-        ->state->toBe(BotState::OCCURRENCE_TITLE);
+        ->state->toBe(BotState::OCCURRENCE_CATEGORY);
 });
 
 it('records a cancelled flow', function () {

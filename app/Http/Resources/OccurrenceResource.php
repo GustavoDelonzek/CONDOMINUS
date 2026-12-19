@@ -19,7 +19,11 @@ class OccurrenceResource extends JsonResource
             'number' => $this->number,
             'protocol' => $this->protocol,
             'condominium_id' => $this->condominium_id,
-            'category' => $this->category,
+            // Fixed list (#40): the value for filters, the label to show.
+            'category' => $this->category->value,
+            'category_label' => $this->category->label(),
+            'title' => $this->title,
+            'channel' => $this->channel,
             'description' => $this->description,
             'status' => $this->status,
             'priority' => $this->priority,

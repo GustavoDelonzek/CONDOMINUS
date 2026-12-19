@@ -347,6 +347,7 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $bruno,
                 'unit' => $units[0],
+                'category' => 'noise',
                 'description' => '[Barulho Excessivo] Som alto vindo do apartamento vizinho após as 22h, dificultando o descanso.',
                 'status' => 'open',
                 'priority' => 'high',
@@ -355,6 +356,7 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $carla,
                 'unit' => $units[1],
+                'category' => 'leak',
                 'description' => '[Vazamento] Gotejamento constante no encanamento da cozinha, molhando o armário embaixo da pia.',
                 'status' => 'open',
                 'priority' => 'medium',
@@ -362,6 +364,7 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $diego,
                 'unit' => $units[2],
+                'category' => 'other',
                 'description' => '[Sugestão] Poderia instalar mais lixeiras de reciclagem perto da área da churrasqueira?',
                 'status' => 'open',
                 'priority' => 'low',
@@ -371,6 +374,7 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $carla,
                 'unit' => $units[1],
+                'category' => 'leak',
                 'description' => '[Infiltração] Infiltração no teto do banheiro social, aparentemente vindo do andar de cima.',
                 'status' => 'in_progress',
                 'priority' => 'high',
@@ -384,6 +388,7 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $bruno,
                 'unit' => $units[0],
+                'category' => 'maintenance',
                 'description' => '[Portão] Portão da garagem travando ao abrir, precisa de lubrificação.',
                 'status' => 'in_progress',
                 'priority' => 'medium',
@@ -393,6 +398,7 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $diego,
                 'unit' => $units[2],
+                'category' => 'maintenance',
                 'description' => '[Pintura] Pintura da fachada descascando perto da entrada do Bloco B.',
                 'status' => 'in_progress',
                 'priority' => 'low',
@@ -404,6 +410,7 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $diego,
                 'unit' => $units[2],
+                'category' => 'maintenance',
                 'description' => '[Lâmpada] Lâmpada queimada no corredor do 3º andar, próximo ao elevador.',
                 'status' => 'resolved',
                 'priority' => 'low',
@@ -413,6 +420,7 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $bruno,
                 'unit' => $units[0],
+                'category' => 'cleaning',
                 'description' => '[Pragas] Formigueiro na área da academia, próximo aos equipamentos.',
                 'status' => 'resolved',
                 'priority' => 'medium',
@@ -422,6 +430,7 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $carla,
                 'unit' => $units[1],
+                'category' => 'leak',
                 'description' => '[Vazamento] Vazamento no registro geral do Bloco A foi identificado e reparado.',
                 'status' => 'resolved',
                 'priority' => 'high',
@@ -433,6 +442,7 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $bruno,
                 'unit' => $units[0],
+                'category' => 'noise',
                 'description' => '[Barulho] Reclamação de obra em horário não permitido no fim de semana.',
                 'status' => 'closed',
                 'priority' => 'medium',
@@ -442,6 +452,7 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $diego,
                 'unit' => $units[2],
+                'category' => 'maintenance',
                 'description' => '[Elevador] Elevador social apresentando ruído estranho ao subir.',
                 'status' => 'closed',
                 'priority' => 'high',
@@ -459,7 +470,7 @@ class DatabaseSeeder extends Seeder
                 [
                     'condominium_id' => $condo->id,
                     'user_id' => $data['user']->id,
-                    'category' => 'WhatsApp',
+                    'category' => $data['category'],
                     'status' => $data['status'],
                     'priority' => $data['priority'],
                     'admin_response' => $data['admin_response'] ?? null,

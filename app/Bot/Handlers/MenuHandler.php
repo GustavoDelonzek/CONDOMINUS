@@ -57,8 +57,8 @@ class MenuHandler implements StateHandler
             return $this->residentsOnly('ocorrências');
         }
 
-        return Transition::reply(OccurrenceHandler::TITLE_PROMPT)
-            ->to(BotState::OCCURRENCE_TITLE)
+        return Transition::reply(OccurrenceHandler::categoryPrompt())
+            ->to(BotState::OCCURRENCE_CATEGORY)
             ->flow(BotFlow::OCCURRENCE);
     }
 

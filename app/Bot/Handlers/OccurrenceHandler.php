@@ -7,20 +7,40 @@ use App\Bot\BotState;
 use App\Bot\ConversationOutcome;
 use App\Bot\Input;
 use App\Bot\Messages;
+use App\Bot\Options;
 use App\Bot\Transition;
+use App\Enums\OccurrenceCategory;
 use App\Models\BotConversation;
 use App\Models\Occurrence;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Title, description, optional photo, then the occurrence is registered.
- * The photo itself is not stored yet (#11): it only moves the flow on.
+ * Category, description, then a summary to confirm before the occurrence
+ * is registered (#40). The title is derived from the category and the
+ * description, and the priority comes from the category (see Occurrence).
+ *
+ * The photo step (OCCURRENCE_PHOTO) is ready for #11 but out of the flow
+ * until photos are stored: asking for one to throw it away would mislead
+ * the resident.
  */
 class OccurrenceHandler implements StateHandler
 {
-    public const TITLE_PROMPT = "*Nova Ocorrência*\nDigite um título curto para o seu registro:";
-
     public const DESCRIPTION_PROMPT = 'Agora, descreva o que aconteceu em detalhes:';
+
+    private const CONFIRM_OPTIONS = ['Confirmar', 'Cancelar'];
+
+    private const CONFIRM_ALIASES = [
+        0 => ['sim', 's', 'ok', 'confirmo', 'pode registrar'],
+        1 => ['nao', 'n'],
+    ];
+
+    public static function categoryPrompt(): string
+    {
+        return Options::render(
+            "*Nova Ocorrência*\nQual é o assunto? Responda com o número:",
+            self::categoryLabels(),
+        );
+    }
 
     public function handle(BotConversation $conversation, Input $input, BotContext $context): Transition
     {
@@ -31,35 +51,74 @@ class OccurrenceHandler implements StateHandler
         }
 
         return match ($conversation->state) {
-            BotState::OCCURRENCE_TITLE => Transition::reply(self::DESCRIPTION_PROMPT)
-                ->to(BotState::OCCURRENCE_DESCRIPTION, [...$data, 'title' => $input->text]),
-            BotState::OCCURRENCE_DESCRIPTION => Transition::reply("Se quiser, envie uma foto (ou digite 'pular'):")
-                ->to(BotState::OCCURRENCE_PHOTO, [...$data, 'description' => $input->text]),
-            default => $this->photo($conversation, $input, $data),
+            BotState::OCCURRENCE_CATEGORY => $this->category($input, $data),
+            BotState::OCCURRENCE_DESCRIPTION => $this->confirmation([...$data, 'description' => $input->text]),
+            BotState::OCCURRENCE_PHOTO => $this->photo($input, $data),
+            default => $this->confirm($conversation, $input, $data),
         };
     }
 
     public function back(BotConversation $conversation, BotContext $context): ?Transition
     {
         return match ($conversation->state) {
-            BotState::OCCURRENCE_DESCRIPTION => Transition::reply(self::TITLE_PROMPT)->to(BotState::OCCURRENCE_TITLE),
-            BotState::OCCURRENCE_PHOTO => Transition::reply(self::DESCRIPTION_PROMPT)->to(BotState::OCCURRENCE_DESCRIPTION),
+            BotState::OCCURRENCE_DESCRIPTION => Transition::reply(self::categoryPrompt())->to(BotState::OCCURRENCE_CATEGORY),
+            BotState::OCCURRENCE_PHOTO, BotState::OCCURRENCE_CONFIRM => Transition::reply(self::DESCRIPTION_PROMPT)
+                ->to(BotState::OCCURRENCE_DESCRIPTION),
             default => null,
         };
     }
 
+    private function category(Input $input, array $data): Transition
+    {
+        $index = Options::pick($input, self::categoryLabels());
+
+        if ($index === null) {
+            $count = count(OccurrenceCategory::forResidents());
+
+            return Transition::reply("Opção inválida. Responda com o número de 1 a {$count}.", self::categoryPrompt())->invalid();
+        }
+
+        $category = OccurrenceCategory::forResidents()[$index];
+
+        return Transition::reply("*{$category->label()}*\n".self::DESCRIPTION_PROMPT)
+            ->to(BotState::OCCURRENCE_DESCRIPTION, [...$data, 'category' => $category->value]);
+    }
+
     /**
-     * A photo, or "pular", registers the occurrence. Any other text is a
-     * reply the resident meant for this step: also accepted, as before.
-     * Other media get a hint and the question again.
+     * The photo step, for #11: a photo, or any text such as "pular", moves
+     * on to the summary. The photo is not stored yet.
      */
-    private function photo(BotConversation $conversation, Input $input, array $data): Transition
+    private function photo(Input $input, array $data): Transition
     {
         if (! $input->isText() && $input->type !== 'image') {
             return Transition::reply("Aqui só consigo receber uma foto. Envie a foto ou digite 'pular'.")->invalid();
         }
 
-        return $this->register($conversation, $data);
+        return $this->confirmation($data);
+    }
+
+    /**
+     * The summary of what will be registered, with the choice to confirm.
+     */
+    private function confirmation(array $data): Transition
+    {
+        $category = OccurrenceCategory::from($data['category']);
+
+        return Transition::reply(
+            "*Confira sua ocorrência:*\nAssunto: {$category->label()}\nDescrição: {$data['description']}\n\n"
+            .Options::render('Está tudo certo?', self::CONFIRM_OPTIONS)
+            ."\n\n_Para corrigir a descrição, digite *voltar*._",
+        )->to(BotState::OCCURRENCE_CONFIRM, $data);
+    }
+
+    private function confirm(BotConversation $conversation, Input $input, array $data): Transition
+    {
+        return match (Options::pick($input, self::CONFIRM_OPTIONS, self::CONFIRM_ALIASES)) {
+            0 => $this->register($conversation, $data),
+            1 => Transition::reply(Messages::CANCELLED, Messages::MENU)
+                ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU),
+            default => Transition::reply('Responda *1* para confirmar ou *2* para cancelar.')->invalid(),
+        };
     }
 
     private function register(BotConversation $conversation, array $data): Transition
@@ -69,15 +128,23 @@ class OccurrenceHandler implements StateHandler
             'condominium_id' => $conversation->condominium_id,
             'user_id' => $conversation->user_id,
             'unit_id' => $conversation->unit_id,
-            'category' => 'WhatsApp',
+            'category' => OccurrenceCategory::from($data['category']),
             'channel' => 'whatsapp',
-            'description' => "[{$data['title']}] {$data['description']}",
+            'description' => $data['description'],
             'status' => 'open',
         ]));
 
         return Transition::reply(
-            "Ocorrência registrada com sucesso!\n*Protocolo:* {$occurrence->protocol}\n\nAguarde o retorno da administração.",
+            "Ocorrência registrada com sucesso!\n*Protocolo:* {$occurrence->protocol}\n"
+            ."Assunto: {$occurrence->category->label()}\nStatus: {$occurrence->statusEnum()->label()}\n\n"
+            .'Aguarde o retorno da administração.',
             Messages::ANYTHING_ELSE,
         )->end(ConversationOutcome::COMPLETED, continueIn: BotState::ANYTHING_ELSE);
+    }
+
+    /** @return list<string> */
+    private static function categoryLabels(): array
+    {
+        return array_map(fn (OccurrenceCategory $category) => $category->label(), OccurrenceCategory::forResidents());
     }
 }

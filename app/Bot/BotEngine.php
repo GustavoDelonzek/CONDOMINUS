@@ -246,7 +246,7 @@ class BotEngine
         return app(match ($state) {
             BotState::MENU => MenuHandler::class,
             BotState::UNIT_CHOICE => UnitChoiceHandler::class,
-            BotState::OCCURRENCE_TITLE, BotState::OCCURRENCE_DESCRIPTION, BotState::OCCURRENCE_PHOTO => OccurrenceHandler::class,
+            BotState::OCCURRENCE_CATEGORY, BotState::OCCURRENCE_DESCRIPTION, BotState::OCCURRENCE_PHOTO, BotState::OCCURRENCE_CONFIRM => OccurrenceHandler::class,
             BotState::RESERVATION_AREA, BotState::RESERVATION_DATE, BotState::RESERVATION_TIME => ReservationHandler::class,
             BotState::PROTOCOL_QUERY => ProtocolHandler::class,
             BotState::ANYTHING_ELSE => AnythingElseHandler::class,

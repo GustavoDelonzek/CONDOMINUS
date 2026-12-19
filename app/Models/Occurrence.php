@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\OccurrenceActor;
+use App\Enums\OccurrenceCategory;
 use App\Enums\OccurrenceEventType;
 use App\Enums\OccurrenceStatus;
 use App\Models\Concerns\HasProtocolNumber;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Str;
 
 class Occurrence extends Model
 {
@@ -25,6 +27,7 @@ class Occurrence extends Model
         'user_id',
         'unit_id',
         'category',
+        'title',
         'channel',
         'description',
         'status',
@@ -41,21 +44,45 @@ class Occurrence extends Model
         return ProtocolNumber::OCCURRENCE;
     }
 
+    /** Length of the start of the description kept in a derived title. */
+    public const TITLE_EXCERPT = 60;
+
     /**
-     * Every occurrence starts its timeline with a "created" event (#39),
-     * credited to the resident it belongs to.
+     * Without a title or a priority, they come from the category and the
+     * description (#40). Every occurrence starts its timeline with a
+     * "created" event (#39), credited to the resident it belongs to.
      */
     protected static function booted(): void
     {
+        static::creating(function (self $occurrence) {
+            $occurrence->priority ??= $occurrence->category->defaultPriority();
+            $occurrence->title ??= self::titleFor($occurrence->category, (string) $occurrence->description);
+        });
+
         static::created(function (self $occurrence) {
             $occurrence->events()->create([
                 'condominium_id' => $occurrence->condominium_id,
                 'type' => OccurrenceEventType::CREATED,
                 'actor_type' => OccurrenceActor::RESIDENT,
                 'actor_user_id' => $occurrence->user_id,
-                'payload' => ['channel' => $occurrence->channel ?? 'panel'],
+                'payload' => [
+                    'channel' => $occurrence->channel ?? 'panel',
+                    'category' => $occurrence->category->value,
+                    'priority' => $occurrence->priority,
+                ],
             ]);
         });
+    }
+
+    /**
+     * "Vazamento: Água pingando no teto da garagem", the description cut
+     * at TITLE_EXCERPT characters, on one line.
+     */
+    public static function titleFor(OccurrenceCategory $category, string $description): string
+    {
+        $excerpt = Str::limit(Str::squish($description), self::TITLE_EXCERPT, '…', preserveWords: true);
+
+        return $excerpt === '' ? $category->label() : "{$category->label()}: {$excerpt}";
     }
 
     public function statusEnum(): OccurrenceStatus
@@ -66,6 +93,7 @@ class Occurrence extends Model
     protected function casts(): array
     {
         return [
+            'category' => OccurrenceCategory::class,
             'responded_at' => 'datetime',
             'first_response_at' => 'datetime',
             'resolved_at' => 'datetime',
