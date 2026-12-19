@@ -8,7 +8,8 @@ use App\Support\ProtocolNumber;
  * Gives the model a short protocol number per condominium (#35).
  *
  * The using class defines protocolKind() (ProtocolNumber::OCCURRENCE or
- * ::RESERVATION). The number is taken when the row is created.
+ * ::RESERVATION). The number is taken when the row is created and is
+ * not mass assignable.
  */
 trait HasProtocolNumber
 {
@@ -17,7 +18,9 @@ trait HasProtocolNumber
     protected static function bootHasProtocolNumber(): void
     {
         static::creating(function (self $model) {
-            $model->number ??= ProtocolNumber::next($model->condominium_id, static::protocolKind());
+            // Always from the counter: a number set by the caller would not
+            // advance it and a later creation would collide.
+            $model->number = ProtocolNumber::next($model->condominium_id, static::protocolKind());
         });
     }
 

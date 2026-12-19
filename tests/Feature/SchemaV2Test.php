@@ -81,17 +81,16 @@ it('allows recreating a membership after the old one was soft deleted', function
 });
 
 it('allows the same protocol number in different condominiums', function () {
-    $a = Occurrence::factory()->create(['number' => 1]);
-    $b = Occurrence::factory()->create(['number' => 1]);
+    $a = Occurrence::factory()->create();
+    $b = Occurrence::factory()->create();
 
-    expect($a->condominium_id)->not->toBe($b->condominium_id);
+    expect([$a->number, $b->number])->toBe([1, 1])
+        ->and($a->condominium_id)->not->toBe($b->condominium_id);
 });
 
 it('rejects a repeated protocol number within one condominium', function () {
-    $first = Occurrence::factory()->create(['number' => 7]);
+    $first = Occurrence::factory()->create();
+    $second = Occurrence::factory()->create(['condominium_id' => $first->condominium_id]);
 
-    Occurrence::factory()->create([
-        'number' => 7,
-        'condominium_id' => $first->condominium_id,
-    ]);
+    Occurrence::whereKey($second->id)->update(['number' => $first->number]);
 })->throws(QueryException::class, 'occurrences_condominium_id_number_unique');

@@ -21,7 +21,6 @@ class Occurrence extends Model
         'condominium_id',
         'user_id',
         'unit_id',
-        'number',
         'category',
         'channel',
         'description',

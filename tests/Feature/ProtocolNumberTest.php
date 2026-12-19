@@ -113,6 +113,23 @@ describe('bot', function () {
         expect(lookupAnswer())->toBe('Protocolo não encontrado.');
     });
 
+    it('does not show another resident\'s reservation', function () {
+        Reservation::factory()->create([
+            'condominium_id' => $this->condo->id,
+            'user_id' => User::factory()->create()->id,
+        ]);
+
+        anaSays('oi', '3', 'RS-1');
+
+        expect(lookupAnswer())->toBe('Protocolo não encontrado.');
+    });
+
+    it('ignores a number given by the caller', function () {
+        Occurrence::factory()->create(['condominium_id' => $this->condo->id, 'number' => 5]);
+
+        expect(Occurrence::factory()->create(['condominium_id' => $this->condo->id])->number)->toBe(2);
+    });
+
     it('does not show a protocol of another condominium', function () {
         Occurrence::factory()->create([
             'condominium_id' => Condominium::factory()->create()->id,
