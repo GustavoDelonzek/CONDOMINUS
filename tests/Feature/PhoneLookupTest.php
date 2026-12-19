@@ -1,7 +1,5 @@
 <?php
 
-use App\Contracts\WhatsAppProviderInterface;
-use App\Jobs\ProcessWhatsAppMessage;
 use App\Models\Condominium;
 use App\Models\Membership;
 use App\Models\Unit;
@@ -12,48 +10,6 @@ use Illuminate\Support\Facades\Redis;
 /*
 | Phone numbers in E.164 and resident lookup by WhatsApp (#38).
 */
-
-function fakeWhatsApp(): WhatsAppProviderInterface
-{
-    return new class implements WhatsAppProviderInterface
-    {
-        public array $sent = [];
-
-        public function extractPayloadData(array $payload): ?array
-        {
-            return null;
-        }
-
-        public function sendMessage(string $instance, string $to, string $text): void
-        {
-            $this->sent[] = ['to' => $to, 'text' => $text];
-        }
-
-        public function createInstance(string $instance): array
-        {
-            return [];
-        }
-
-        public function getConnectionState(string $instance): string
-        {
-            return 'open';
-        }
-
-        public function getQrCode(string $instance): ?string
-        {
-            return null;
-        }
-
-        public function setWebhook(string $instance, string $url): void {}
-    };
-}
-
-function sendFromWhatsApp(string $jid, string $text, Condominium $condo, WhatsAppProviderInterface $whatsapp): void
-{
-    $phone = explode('@', $jid)[0];
-    (new ProcessWhatsAppMessage(['phone' => $phone, 'jid' => $jid, 'text' => $text], $condo->id, 'test'))
-        ->handle($whatsapp);
-}
 
 beforeEach(function () {
     $this->condo = Condominium::factory()->create();

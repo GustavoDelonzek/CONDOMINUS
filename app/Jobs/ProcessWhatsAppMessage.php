@@ -4,13 +4,15 @@ namespace App\Jobs;
 
 use App\Contracts\WhatsAppProviderInterface;
 use App\Models\CommonArea;
+use App\Models\Condominium;
 use App\Models\Membership;
 use App\Models\MessageLog;
 use App\Models\Occurrence;
 use App\Models\Reservation;
 use App\Models\User;
+use App\Support\LocalDate;
 use App\Support\Phone;
-use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -26,6 +28,8 @@ class ProcessWhatsAppMessage implements ShouldQueue
     private $sessionTtl = 86400;
 
     private ?string $currentUserId = null;
+
+    private ?string $timezone = null;
 
     const STEP_MAIN_MENU = 'MAIN_MENU';
 
@@ -115,6 +119,14 @@ class ProcessWhatsAppMessage implements ShouldQueue
         }
 
         return $user;
+    }
+
+    /**
+     * The condominium's IANA time zone, for reading and showing dates (#37).
+     */
+    private function timezone(): string
+    {
+        return $this->timezone ??= Condominium::whereKey($this->condominiumId)->value('timezone') ?? 'America/Sao_Paulo';
     }
 
     private function reply(string $phone, string $text, WhatsAppProviderInterface $whatsapp): void
@@ -266,26 +278,43 @@ class ProcessWhatsAppMessage implements ShouldQueue
                 $this->reply($phone, 'Opção inválida. Selecione um número da lista.', $whatsapp);
             }
         } elseif ($session['step'] === self::STEP_RESERVATION_DATE) {
-            try {
-                $date = Carbon::createFromFormat('d/m/Y', $text);
-                if ($date->isPast()) {
-                    throw new \Exception;
-                }
+            $timezone = $this->timezone();
+            $date = LocalDate::parseDate($text, $timezone);
 
+            if (! $date) {
+                $this->reply($phone, "Data inválida. Use DD/MM/AAAA (exemplo: 25/12/2026), 'hoje' ou 'amanhã'.", $whatsapp);
+            } elseif (LocalDate::isBeforeToday($date)) {
+                $this->reply($phone, 'Essa data já passou. Informe hoje ou uma data futura.', $whatsapp);
+            } else {
                 $formData['date'] = $date->format('Y-m-d');
                 $this->updateStep($phone, self::STEP_RESERVATION_TIME, $formData);
                 $this->reply($phone, 'Qual o horário de início? (Exemplo: 14:00):', $whatsapp);
-            } catch (\Exception $e) {
-                $this->reply($phone, 'Data inválida ou no passado. Use o formato DD/MM/AAAA.', $whatsapp);
             }
         } elseif ($session['step'] === self::STEP_RESERVATION_TIME) {
+            $time = LocalDate::parseTime($text);
+            if (! $time) {
+                $this->reply($phone, 'Horário inválido. Exemplo: 19:00', $whatsapp);
+
+                return;
+            }
+
             try {
-                $startTime = Carbon::parse($formData['date'].' '.$text);
+                // Everything below runs in the condominium's zone (#37): the
+                // instant, opening hours and the month of the monthly limit.
+                $timezone = $this->timezone();
+                $day = CarbonImmutable::createFromFormat('!Y-m-d', $formData['date'], $timezone);
+                $startTime = LocalDate::at($day, $time);
                 $commonArea = CommonArea::find($formData['common_area_id']);
                 $rules = $commonArea->booking_rules ?? [];
 
                 $maxDurationHours = data_get($rules, 'max_duration_hours') ?: 4;
-                $endTime = $startTime->copy()->addHours($maxDurationHours);
+                $endTime = $startTime->addHours($maxDurationHours);
+
+                if ($startTime->isPast()) {
+                    $this->reply($phone, 'Esse horário já passou. Escolha outro horário.', $whatsapp);
+
+                    return;
+                }
 
                 $minAdvanceHours = data_get($rules, 'min_advance_hours');
                 $hoursUntilStart = ($startTime->timestamp - now()->timestamp) / 3600;
@@ -299,8 +328,8 @@ class ProcessWhatsAppMessage implements ShouldQueue
                 $opensAt = data_get($rules, 'opens_at');
                 $closesAt = data_get($rules, 'closes_at');
                 if ($opensAt && $closesAt) {
-                    $dayOpen = Carbon::parse($formData['date'].' '.$opensAt);
-                    $dayClose = Carbon::parse($formData['date'].' '.$closesAt);
+                    $dayOpen = LocalDate::at($day, $opensAt);
+                    $dayClose = LocalDate::at($day, $closesAt);
                     if ($dayClose->gt($dayOpen) && ($startTime->lt($dayOpen) || $endTime->gt($dayClose))) {
                         $this->reply($phone, "Esse espaço funciona das {$opensAt} às {$closesAt}. Escolha um horário dentro desse intervalo.", $whatsapp);
                         $this->updateStep($phone, self::STEP_RESERVATION_DATE, $formData);
@@ -314,7 +343,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
                     $countThisMonth = Reservation::where('unit_id', $session['unit_id'])
                         ->where('common_area_id', $formData['common_area_id'])
                         ->whereIn('status', ['pending', 'confirmed', 'completed'])
-                        ->whereBetween('start_time', [$startTime->copy()->startOfMonth(), $startTime->copy()->endOfMonth()])
+                        ->whereBetween('start_time', [$startTime->startOfMonth(), $startTime->endOfMonth()])
                         ->count();
                     if ($countThisMonth >= $maxPerMonth) {
                         $this->reply($phone, "Você já atingiu o limite de {$maxPerMonth} reserva(s) por mês para esta unidade neste espaço.", $whatsapp);
@@ -354,7 +383,8 @@ class ProcessWhatsAppMessage implements ShouldQueue
                     $this->askAnythingElse($phone, $whatsapp);
                 }
             } catch (\Exception $e) {
-                $this->reply($phone, 'Horário inválido. Exemplo: 19:00', $whatsapp);
+                report($e);
+                $this->reply($phone, 'Não consegui registrar a reserva. Tente novamente.', $whatsapp);
             }
         }
     }
@@ -376,7 +406,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
                 $msg .= "\nResposta: {$occurrence->admin_response}";
             }
         } elseif ($reservation) {
-            $msg = "*Protocolo de Reserva #{$id}*\nStatus: {$reservation->status}\nData: ".$reservation->start_time->format('d/m/Y H:i');
+            $msg = "*Protocolo de Reserva #{$id}*\nStatus: {$reservation->status}\nData: ".LocalDate::format($reservation->start_time, $this->timezone());
         } else {
             $msg = 'Protocolo não encontrado.';
         }
