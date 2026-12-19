@@ -62,7 +62,12 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('whatsapp-webhook', function (Request $request) {
-            return Limit::perMinute(300)->by('webhook:'.$request->route('instance').'|'.$request->ip());
+            return [
+                Limit::perMinute(300)->by('webhook:'.$request->route('instance').'|'.$request->ip()),
+                // Per-IP cap across all instances. Note: Evolution delivers every instance's
+                // events from the same IP, so this is effectively a global cap (fine at TCC scale).
+                Limit::perMinute(120)->by('webhook-ip:'.$request->ip()),
+            ];
         });
     }
 }
