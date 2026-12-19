@@ -25,6 +25,7 @@ class StoreCondominiumRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'address_full' => ['required', 'string', 'max:255'],
             'settings' => ['sometimes', 'array'],
+            'timezone' => ['sometimes', 'string', 'timezone:all'],
         ];
     }
 }

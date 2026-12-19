@@ -1,5 +1,7 @@
 <?php
 
+use App\Contracts\WhatsAppProviderInterface;
+use App\Jobs\ProcessWhatsAppMessage;
 use App\Models\Condominium;
 use App\Models\Membership;
 use App\Models\User;
@@ -55,4 +57,52 @@ function actingAsSyndic(Condominium $condo, ?User $user = null): TestCase
     ]);
 
     return actingAsJwt($user, ['X-Condo-Id' => $condo->id]);
+}
+
+/**
+ * WhatsApp provider that records what the bot sends instead of calling the API.
+ */
+function fakeWhatsApp(): WhatsAppProviderInterface
+{
+    return new class implements WhatsAppProviderInterface
+    {
+        public array $sent = [];
+
+        public function extractPayloadData(array $payload): ?array
+        {
+            return null;
+        }
+
+        public function sendMessage(string $instance, string $to, string $text): void
+        {
+            $this->sent[] = ['to' => $to, 'text' => $text];
+        }
+
+        public function createInstance(string $instance): array
+        {
+            return [];
+        }
+
+        public function getConnectionState(string $instance): string
+        {
+            return 'open';
+        }
+
+        public function getQrCode(string $instance): ?string
+        {
+            return null;
+        }
+
+        public function setWebhook(string $instance, string $url): void {}
+    };
+}
+
+/**
+ * Run the bot job synchronously for a message coming from $jid.
+ */
+function sendFromWhatsApp(string $jid, string $text, Condominium $condo, WhatsAppProviderInterface $whatsapp): void
+{
+    $phone = explode('@', $jid)[0];
+    (new ProcessWhatsAppMessage(['phone' => $phone, 'jid' => $jid, 'text' => $text], $condo->id, 'test'))
+        ->handle($whatsapp);
 }

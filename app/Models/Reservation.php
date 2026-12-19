@@ -29,6 +29,15 @@ class Reservation extends Model
         'decision_reason',
     ];
 
+    protected function casts(): array
+    {
+        return [
+            'start_time' => 'datetime',
+            'end_time' => 'datetime',
+            'decided_at' => 'datetime',
+        ];
+    }
+
     public function condominium(): BelongsTo
     {
         return $this->belongsTo(Condominium::class, 'condominium_id', 'id');

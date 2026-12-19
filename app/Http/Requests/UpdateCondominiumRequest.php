@@ -24,6 +24,7 @@ class UpdateCondominiumRequest extends FormRequest
         return [
             'name' => 'required|string|max:255',
             'settings' => 'array',
+            'timezone' => 'sometimes|string|timezone:all',
             'address_full' => 'nullable|string|max:255',
         ];
     }
