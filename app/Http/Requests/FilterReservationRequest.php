@@ -19,13 +19,16 @@ class FilterReservationRequest extends FormRequest
         // Filters are nullable: a cleared filter sent as "?status=" reaches
         // here as null and means "no filter", not a 422 (#53).
         return [
-            'status' => 'sometimes|nullable|string|in:pending,confirmed,canceled,completed,denied',
+            'status' => 'sometimes|nullable|string|in:pending,confirmed,canceled,completed,denied,expired,blocked',
             'common_area_id' => 'sometimes|nullable|string|exists:common_areas,id',
             // Days of the reservation in the condominium's time zone, both inclusive (#53).
             'date_from' => 'sometimes|nullable|date_format:Y-m-d',
             'date_to' => 'sometimes|nullable|date_format:Y-m-d|after_or_equal:date_from',
             // Protocol ("RS-17", "17") or unit number.
             'search' => 'sometimes|nullable|string|max:100',
+            // By the date of the reservation: latest first (default) or
+            // soonest first, so the pending queue starts with the nearest (#71).
+            'sort' => 'sometimes|nullable|string|in:newest,oldest',
             'per_page' => 'sometimes|integer|min:1|max:100',
         ];
     }

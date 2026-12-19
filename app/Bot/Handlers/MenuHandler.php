@@ -14,14 +14,14 @@ use App\Models\CommonArea;
 
 class MenuHandler implements StateHandler
 {
+    public function __construct(private readonly MyRequestsHandler $myRequests) {}
+
     public function handle(BotConversation $conversation, Input $input, BotContext $context): Transition
     {
         return match (Options::pick($input, Messages::MENU_OPTIONS, Messages::MENU_ALIASES)) {
             0 => $this->occurrence($conversation),
             1 => $this->reservation($conversation),
-            2 => Transition::reply("*Consultar Protocolo*\nInforme o protocolo (exemplo: OC-42 ou RS-17):")
-                ->to(BotState::PROTOCOL_QUERY)
-                ->flow(BotFlow::PROTOCOL),
+            2 => $this->myRequests->open($conversation, $context),
             3 => self::syndicMessage($conversation),
             default => Transition::reply('Opção inválida. Responda com o número de 1 a 4.', Messages::MENU)->invalid(),
         };

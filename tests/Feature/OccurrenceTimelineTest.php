@@ -320,6 +320,20 @@ describe('GET /occurrences/{id}/events', function () {
             ->assertOk()
             ->assertJsonCount(1, 'data');
     });
+
+    test('leaves out the error text of a notice failure recorded before #70', function () {
+        $this->occurrence->events()->create([
+            'condominium_id' => $this->condo->id,
+            'type' => OccurrenceEventType::NOTIFICATION_FAILED,
+            'actor_type' => 'system',
+            'payload' => ['events' => [], 'reason' => 'send_failed', 'error' => 'RuntimeException: token XYZ'],
+        ]);
+
+        asSyndic()->getJson("/api/v1/occurrences/{$this->occurrence->id}/events")
+            ->assertOk()
+            ->assertJsonPath('data.1.type', 'notification_failed')
+            ->assertJsonPath('data.1.payload', ['events' => [], 'reason' => 'send_failed']);
+    });
 });
 
 describe('append-only', function () {
@@ -360,5 +374,41 @@ describe('append-only', function () {
         $this->occurrence->forceDelete();
 
         expect(OccurrenceEvent::count())->toBe(0);
+    });
+});
+
+describe('what the resident may see (#70)', function () {
+    it('never includes internal notes nor the record of notices', function () {
+        expect(OccurrenceEventType::INTERNAL_NOTE->isVisibleToResident())->toBeFalse()
+            ->and(OccurrenceEventType::NOTIFICATION_SENT->isVisibleToResident())->toBeFalse()
+            ->and(OccurrenceEventType::NOTIFICATION_FAILED->isVisibleToResident())->toBeFalse()
+            ->and(OccurrenceEventType::visibleToResident())->toBe([
+                OccurrenceEventType::CREATED,
+                OccurrenceEventType::STATUS_CHANGED,
+                OccurrenceEventType::PUBLIC_REPLY,
+                OccurrenceEventType::RESIDENT_INFO,
+                OccurrenceEventType::ATTACHMENT_ADDED,
+            ]);
+    });
+
+    it('filters the timeline with the visibleToResident scope', function () {
+        foreach (OccurrenceEventType::cases() as $type) {
+            if ($type !== OccurrenceEventType::CREATED) {
+                $this->occurrence->events()->create([
+                    'condominium_id' => $this->condo->id,
+                    'type' => $type,
+                    'actor_type' => 'system',
+                    'body' => $type->value,
+                ]);
+            }
+        }
+
+        expect($this->occurrence->events()->visibleToResident()->pluck('type')->all())->toBe([
+            OccurrenceEventType::CREATED,
+            OccurrenceEventType::STATUS_CHANGED,
+            OccurrenceEventType::PUBLIC_REPLY,
+            OccurrenceEventType::RESIDENT_INFO,
+            OccurrenceEventType::ATTACHMENT_ADDED,
+        ]);
     });
 });

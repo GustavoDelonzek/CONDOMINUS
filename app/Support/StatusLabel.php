@@ -22,6 +22,8 @@ final class StatusLabel
         'completed' => 'Concluída',
         'denied' => 'Recusada',
         'rejected' => 'Recusada',
+        'expired' => 'Expirada',
+        'blocked' => 'Bloqueada',
     ];
 
     public static function occurrence(?string $status): string

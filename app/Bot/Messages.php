@@ -7,17 +7,17 @@ namespace App\Bot;
  */
 final class Messages
 {
-    public const MENU_OPTIONS = ['Registrar Ocorrência', 'Fazer Reserva', 'Consultar Protocolo', 'Falar com o Síndico'];
+    public const MENU_OPTIONS = ['Registrar Ocorrência', 'Fazer Reserva', 'Meus Pedidos', 'Falar com o Síndico'];
 
     /** Words that also pick each menu option. */
     public const MENU_ALIASES = [
         0 => ['ocorrencia', 'registrar'],
         1 => ['reserva', 'reservar'],
-        2 => ['protocolo', 'consultar'],
+        2 => ['pedidos', 'meus pedidos', 'protocolo', 'consultar', 'acompanhar'],
         3 => ['atendente', 'sindico'],
     ];
 
-    public const MENU = "*Bot Condominus*\nOlá! Como posso te ajudar hoje?\n\n1 - Registrar Ocorrência\n2 - Fazer Reserva\n3 - Consultar Protocolo\n4 - Falar com o Síndico\n\n_A qualquer momento: *voltar* volta um passo, *menu* cancela e volta ao início, *síndico* deixa uma mensagem para o síndico._";
+    public const MENU = "*Bot Condominus*\nOlá! Como posso te ajudar hoje?\n\n1 - Registrar Ocorrência\n2 - Fazer Reserva\n3 - Meus Pedidos\n4 - Falar com o Síndico\n\n_A qualquer momento: *voltar* volta um passo, *menu* cancela e volta ao início, *síndico* deixa uma mensagem para o síndico._";
 
     public const ANYTHING_ELSE = 'Posso te ajudar com mais alguma coisa? (Sim/Não)';
 

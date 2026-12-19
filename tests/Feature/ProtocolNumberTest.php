@@ -34,12 +34,15 @@ function anaSays(string ...$texts): void
     }
 }
 
-/** The bot's answer to the protocol lookup (it is followed by "anything else?"). */
+/** The bot's answer to the protocol lookup in "Meus pedidos" (#28), without "anything else?". */
 function lookupAnswer(): string
 {
-    $texts = test()->whatsapp->texts();
+    $texts = array_values(array_filter(
+        test()->whatsapp->texts(),
+        fn (string $text) => $text !== App\Bot\Messages::ANYTHING_ELSE,
+    ));
 
-    return $texts[count($texts) - 2];
+    return $texts[count($texts) - 1];
 }
 
 describe('numbering', function () {
@@ -96,7 +99,7 @@ describe('bot', function () {
 
         anaSays('oi', '3', 'oc1');
 
-        expect(lookupAnswer())->toContain('*Ocorrência OC-1*')->toContain('Lâmpada queimada no hall');
+        expect(lookupAnswer())->toContain('*Ocorrência OC-1*')->toContain('Lâmpada queimada no hall')->toContain('Status: Aberta');
     });
 
     it('does not show another resident\'s protocol', function () {
@@ -108,7 +111,7 @@ describe('bot', function () {
 
         anaSays('oi', '3', 'OC-1');
 
-        expect(lookupAnswer())->toBe('Protocolo não encontrado.');
+        expect(lookupAnswer())->toStartWith('Protocolo não encontrado.');
     });
 
     it('does not show another resident\'s reservation', function () {
@@ -119,7 +122,7 @@ describe('bot', function () {
 
         anaSays('oi', '3', 'RS-1');
 
-        expect(lookupAnswer())->toBe('Protocolo não encontrado.');
+        expect(lookupAnswer())->toStartWith('Protocolo não encontrado.');
     });
 
     it('ignores a number given by the caller', function () {
@@ -136,7 +139,7 @@ describe('bot', function () {
 
         anaSays('oi', '3', 'OC-1');
 
-        expect(lookupAnswer())->toBe('Protocolo não encontrado.');
+        expect(lookupAnswer())->toStartWith('Protocolo não encontrado.');
     });
 
     it('does not accept the UUID any more', function () {
@@ -144,7 +147,7 @@ describe('bot', function () {
 
         anaSays('oi', '3', $occurrence->id);
 
-        expect($this->whatsapp->lastText())->toContain('Protocolo inválido');
+        expect($this->whatsapp->lastText())->toContain('Opção inválida')->toContain('protocolo completo');
     });
 
     it('shows a reservation without crashing on its dates', function () {
@@ -156,15 +159,15 @@ describe('bot', function () {
 
         anaSays('oi', '3', 'RS-1');
 
-        expect(lookupAnswer())->toContain('*Reserva RS-1*')->toContain('Data: 20/12/2026 14:00');
+        expect(lookupAnswer())->toContain('*Reserva RS-1*')->toContain('Data: Dom 20/12/2026, 14:00–16:00');
     });
 
-    it('searches both kinds for a bare number', function () {
+    it('reads a bare number as a position of the list (#28)', function () {
         Occurrence::factory()->create(['condominium_id' => $this->condo->id, 'user_id' => $this->ana->id]);
         Reservation::factory()->create(['condominium_id' => $this->condo->id, 'user_id' => $this->ana->id]);
 
-        anaSays('oi', '3', '1');
+        anaSays('oi', '3', '2');
 
-        expect(lookupAnswer())->toContain('OC-1')->toContain('RS-1');
+        expect(lookupAnswer())->toContain('*Reserva RS-1*')->not->toContain('OC-1');
     });
 });

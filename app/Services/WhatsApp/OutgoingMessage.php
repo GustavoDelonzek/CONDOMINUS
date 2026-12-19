@@ -19,13 +19,15 @@ final class OutgoingMessage
     ) {}
 
     /**
-     * A message to a known user, logged as queued.
+     * A message to a known user, logged as queued. $reservationId ties a
+     * notice about a reservation to it (#16).
      */
-    public static function logged(string $condominiumId, string $userId, string $to, string $text): self
+    public static function logged(string $condominiumId, string $userId, string $to, string $text, ?string $reservationId = null): self
     {
         $log = MessageLog::create([
             'condominium_id' => $condominiumId,
             'user_id' => $userId,
+            'reservation_id' => $reservationId,
             'phone_number' => $to,
             'direction' => 'outbound',
             'status' => MessageStatus::QUEUED,

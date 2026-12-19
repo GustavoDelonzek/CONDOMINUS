@@ -221,6 +221,33 @@ class OccurrenceService
     }
 
     /**
+     * Information the resident adds from "Meus pedidos" in the bot (#28):
+     * a resident_info event, credited to the resident. closed is final, as
+     * for public replies; any other status takes it, a resolved one too
+     * ("ainda está vazando").
+     *
+     * @throws UnprocessableEntityHttpException the occurrence is closed
+     */
+    public function addResidentInfo(Occurrence $occurrence, string $body): OccurrenceEvent
+    {
+        return DB::transaction(function () use ($occurrence, $body) {
+            $this->lock($occurrence);
+
+            if ($occurrence->statusEnum() === OccurrenceStatus::CLOSED) {
+                throw new UnprocessableEntityHttpException('The occurrence is closed and no longer accepts information.');
+            }
+
+            return $occurrence->events()->create([
+                'condominium_id' => $occurrence->condominium_id,
+                'type' => OccurrenceEventType::RESIDENT_INFO,
+                'actor_type' => OccurrenceActor::RESIDENT,
+                'actor_user_id' => $occurrence->user_id,
+                'body' => trim($body),
+            ]);
+        });
+    }
+
+    /**
      * A photo the resident sent, already stored on the private disk (#11),
      * and its attachment_added event, credited to the resident. The
      * caption, if any, is the event's text.
@@ -346,10 +373,23 @@ class OccurrenceService
      * the events in $triggerIds (#16). Called by SendOccurrenceNotification once the
      * provider answers, or right away when there is nothing to send with.
      *
+     * A failure keeps only its code in the timeline (no_recipient,
+     * no_instance, send_failed): the error itself, which may be an
+     * exception's text, goes to the log only (#70).
+     *
      * @param  list<string>  $triggerIds  events the message was about
      */
     public function recordNotification(Occurrence $occurrence, bool $sent, array $triggerIds, ?string $messageLogId = null, ?string $reason = null, ?string $error = null): OccurrenceEvent
     {
+        if (! $sent) {
+            Log::warning('Resident not told of an occurrence update', [
+                'occurrence_id' => $occurrence->id,
+                'message_log_id' => $messageLogId,
+                'reason' => $reason,
+                'error' => $error,
+            ]);
+        }
+
         return $this->record(
             $occurrence,
             $sent ? OccurrenceEventType::NOTIFICATION_SENT : OccurrenceEventType::NOTIFICATION_FAILED,
@@ -358,7 +398,6 @@ class OccurrenceService
                 'events' => $triggerIds,
                 'message_log_id' => $messageLogId,
                 'reason' => $reason,
-                'error' => $error,
             ], fn ($value) => $value !== null),
         );
     }
@@ -424,9 +463,12 @@ class OccurrenceService
      * With no one to tell, or no WhatsApp instance, it is logged and the
      * occurrence stays registered: the syndic still sees it in the panel.
      *
+     * $text replaces the "new occurrence" message, e.g. for information
+     * the resident added (#28).
+     *
      * Returns how many syndics the message was queued for.
      */
-    public function notifySyndics(Occurrence $occurrence): int
+    public function notifySyndics(Occurrence $occurrence, ?string $text = null): int
     {
         // The author is not told of their own occurrence (a syndic who is also a resident).
         $syndics = User::whereNotNull('phone_number')
@@ -459,7 +501,7 @@ class OccurrenceService
             return 0;
         }
 
-        $text = self::syndicNotificationText($occurrence);
+        $text ??= self::syndicNotificationText($occurrence);
 
         foreach ($syndics as $syndic) {
             $to = $syndic->wa_jid ?? ltrim($syndic->phone_number, '+');
@@ -488,6 +530,24 @@ class OccurrenceService
             ? 'Nova mensagem ao síndico'
             : 'Nova ocorrência';
 
+        return self::syndicText($heading, $occurrence, (string) $occurrence->description);
+    }
+
+    /**
+     * *Nova informação na ocorrência OC-42*
+     * Assunto: Vazamento
+     * Unidade: Bloco A - 101
+     * "Continua pingando, agora na vaga 12"
+     *
+     * Responda pelo painel.
+     */
+    public static function residentInfoText(Occurrence $occurrence, string $info): string
+    {
+        return self::syndicText('Nova informação na ocorrência', $occurrence, $info);
+    }
+
+    private static function syndicText(string $heading, Occurrence $occurrence, string $body): string
+    {
         $unit = $occurrence->unit()->with('block')->first();
         $unitLabel = match (true) {
             $unit === null => '—',
@@ -495,7 +555,7 @@ class OccurrenceService
             default => "Unidade {$unit->number}",
         };
 
-        $excerpt = Str::limit(Str::squish((string) $occurrence->description), self::SYNDIC_EXCERPT, '…');
+        $excerpt = Str::limit(Str::squish($body), self::SYNDIC_EXCERPT, '…');
 
         return implode("\n", [
             "*{$heading} {$occurrence->protocol}*",

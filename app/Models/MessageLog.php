@@ -17,6 +17,7 @@ class MessageLog extends Model
     protected $fillable = [
         'condominium_id',
         'user_id',
+        'reservation_id',
         'phone_number',
         'direction',
         'status',
@@ -36,6 +37,12 @@ class MessageLog extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id', 'id');
+    }
+
+    /** The reservation a notice to the resident is about (#16). */
+    public function reservation(): BelongsTo
+    {
+        return $this->belongsTo(Reservation::class, 'reservation_id', 'id');
     }
 
     public function condominium(): BelongsTo

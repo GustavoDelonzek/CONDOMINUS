@@ -118,13 +118,25 @@ it('records a message to the syndic as a completed task (#12)', function () {
         ->and(engineOpenConversation()->state)->toBe(BotState::ANYTHING_ELSE);
 });
 
+/** A closed occurrence of Ana: "Meus pedidos" shows it and the task is over (#28). */
+function engineAnaClosedOccurrence(): Occurrence
+{
+    return Occurrence::factory()->create([
+        'condominium_id' => test()->condo->id,
+        'user_id' => test()->ana->id,
+        'unit_id' => test()->unit->id,
+        'status' => 'closed',
+    ]);
+}
+
 it('records "não" after a task as the end of an empty conversation', function () {
-    engineAnaSays('oi', '3', 'OC-99', 'não');
+    engineAnaClosedOccurrence();
+    engineAnaSays('oi', '3', 'OC-99', 'OC-1', 'não');
 
     expect(BotConversation::orderByRaw('flow IS NULL')->get())
         ->toHaveCount(2)
         ->sequence(
-            fn ($c) => $c->flow->toBe(BotFlow::PROTOCOL)->outcome->toBe(ConversationOutcome::COMPLETED)->invalid_input_count->toBe(1),
+            fn ($c) => $c->flow->toBe(BotFlow::MY_REQUESTS)->outcome->toBe(ConversationOutcome::COMPLETED)->invalid_input_count->toBe(1),
             fn ($c) => $c->flow->toBeNull()->outcome->toBe(ConversationOutcome::CANCELLED)->message_count->toBe(1),
         );
 });
@@ -159,7 +171,7 @@ it('records a reservation refused by the monthly limit', function () {
         'end_time' => CarbonImmutable::parse('2026-12-05 12:00', 'America/Sao_Paulo'),
     ]);
 
-    engineAnaSays('oi', '2', '1', '20/12/2026', '15:00');
+    engineAnaSays('oi', '2', '1', '1', '1');
 
     expect(BotConversation::whereNotNull('ended_at')->sole())
         ->flow->toBe(BotFlow::RESERVATION)
@@ -209,12 +221,13 @@ it('gives up after requeueing a few times', function () {
 });
 
 it('drops an unanswered "anything else?" instead of counting it as abandoned (#48)', function () {
-    engineAnaSays('oi', '3', 'OC-99');
+    engineAnaClosedOccurrence();
+    engineAnaSays('oi', '3', 'OC-1');
 
     $this->travel(31)->minutes();
     engineAnaSays('oi');
 
-    expect(BotConversation::whereNotNull('ended_at')->sole()->flow)->toBe(BotFlow::PROTOCOL)
+    expect(BotConversation::whereNotNull('ended_at')->sole()->flow)->toBe(BotFlow::MY_REQUESTS)
         ->and(BotConversation::count())->toBe(2)
         ->and(BotConversation::where('outcome', ConversationOutcome::ABANDONED)->count())->toBe(0);
 });

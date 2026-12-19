@@ -9,3 +9,8 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('bot:expire-conversations')->everyFiveMinutes()->withoutOverlapping();
+
+// Reservation lifecycle (#42): a pending request does not hold the area
+// past its deadline, and a confirmed one is completed after it ends.
+Schedule::command('reservations:expire-pending')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('reservations:complete')->hourly()->withoutOverlapping();

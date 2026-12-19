@@ -9,8 +9,8 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 
 /*
-| The bot reads dates and times in the condominium's zone (#37).
-| Clock frozen at 10:00 on 19/12/2026 in Sao Paulo (13:00 UTC).
+| The bot offers dates and periods in the condominium's zone (#37, #41).
+| Clock frozen at 10:00 on 19/12/2026 in Sao Paulo (13:00 UTC), a Saturday.
 */
 
 const RESIDENT_JID = '5541988887777@s.whatsapp.net';
@@ -28,12 +28,11 @@ beforeEach(function () {
     ]);
     $this->area = CommonArea::factory()->create([
         'condominium_id' => $this->condo->id,
+        'name' => 'Salão de festas',
         'booking_rules' => [
-            'opens_at' => '08:00',
-            'closes_at' => '22:00',
             'min_advance_hours' => 3,
-            'max_duration_hours' => 2,
             'requires_approval' => false,
+            'slots' => [['label' => 'Noite', 'start' => '18:00', 'end' => '23:00']],
         ],
     ]);
 
@@ -41,57 +40,118 @@ beforeEach(function () {
 });
 
 /**
- * Walk the reservation flow up to the date and time answers; returns the
- * bot's last message.
+ * Send the texts in order (after "oi", "2" and "1" for the area); returns
+ * the bot's last message.
  */
-function bookViaBot(string $date, ?string $time = null): string
+function bookViaBot(string ...$texts): string
 {
-    foreach (array_filter(['oi', '2', '1', $date, $time]) as $text) {
+    foreach (['oi', '2', '1', ...$texts] as $text) {
         sendFromWhatsApp(RESIDENT_JID, $text, test()->condo, test()->whatsapp);
     }
 
     return end(test()->whatsapp->sent)['text'];
 }
 
-it('books for today and stores the local time as the right instant', function () {
-    bookViaBot('hoje', '14:00');
+/** Go on with the conversation; returns the bot's last message. */
+function residentSays(string ...$texts): string
+{
+    foreach ($texts as $text) {
+        sendFromWhatsApp(RESIDENT_JID, $text, test()->condo, test()->whatsapp);
+    }
+
+    return end(test()->whatsapp->sent)['text'];
+}
+
+function setSlots(array $slots, int $minAdvanceHours = 3): void
+{
+    test()->area->update(['booking_rules' => ['min_advance_hours' => $minAdvanceHours, 'slots' => $slots]]);
+}
+
+it('books a period for today and stores the local time as the right instant', function () {
+    bookViaBot('1', '1');
 
     $reservation = Reservation::sole();
-    expect($reservation->start_time->utc()->format('Y-m-d H:i'))->toBe('2026-12-19 17:00')
-        ->and($reservation->end_time->utc()->format('Y-m-d H:i'))->toBe('2026-12-19 19:00');
+    expect($reservation->start_time->utc()->format('Y-m-d H:i'))->toBe('2026-12-19 21:00')
+        ->and($reservation->end_time->utc()->format('Y-m-d H:i'))->toBe('2026-12-20 02:00');
 });
 
 it('measures the minimum advance in the condominium zone', function () {
-    // 12:30 local is 2.5h away: too soon for a 3h minimum.
-    expect(bookViaBot('hoje', '12:30'))->toContain('3h de antecedência');
+    // 12:30 local is 2.5h away: too soon for a 3h minimum; 13:30 is fine.
+    setSlots([
+        ['label' => 'Almoço', 'start' => '12:30', 'end' => '13:30'],
+        ['label' => 'Tarde', 'start' => '13:30', 'end' => '17:00'],
+    ]);
 
-    // 13:30 local is 3.5h away: fine.
-    sendFromWhatsApp(RESIDENT_JID, 'hoje', $this->condo, $this->whatsapp);
-    sendFromWhatsApp(RESIDENT_JID, '13:30', $this->condo, $this->whatsapp);
-    expect(Reservation::count())->toBe(1);
+    expect(bookViaBot())->toContain('1 - Sáb 19/12 (Tarde)');
 });
 
-it('checks opening hours in the condominium zone', function () {
-    // 21:00 + 2h ends after closing at 22:00.
-    expect(bookViaBot('hoje', '21:00'))->toContain('funciona das 08:00 às 22:00')
+it('lists the periods of a day with more than one and books the chosen one', function () {
+    setSlots([
+        ['label' => 'Tarde', 'start' => '13:30', 'end' => '17:00'],
+        ['label' => 'Noite', 'start' => '18:00', 'end' => '23:00'],
+    ]);
+
+    expect(bookViaBot('1'))->toContain("Períodos livres em Sáb 19/12:\n1 - Tarde (13:30–17:00)\n2 - Noite (18:00–23:00)");
+    expect(residentSays('noite'))->toContain('Período: Noite (18:00–23:00)');
+
+    residentSays('1');
+    expect(Reservation::sole()->start_time->utc()->format('Y-m-d H:i'))->toBe('2026-12-19 21:00');
+});
+
+it('goes back from the summary to the periods and from the periods to the dates', function () {
+    setSlots([
+        ['label' => 'Tarde', 'start' => '13:30', 'end' => '17:00'],
+        ['label' => 'Noite', 'start' => '18:00', 'end' => '23:00'],
+    ]);
+
+    bookViaBot('1', '2');
+
+    expect(residentSays('voltar'))->toContain('Períodos livres em Sáb 19/12');
+    expect(residentSays('voltar'))->toContain('datas livres');
+});
+
+it('ends a period that crosses midnight on the next day', function () {
+    setSlots([['label' => 'Festa', 'start' => '20:00', 'end' => '02:00']]);
+
+    expect(bookViaBot('1'))->toContain('Período: Festa (20:00–02:00)');
+    residentSays('1');
+
+    expect(Reservation::sole()->end_time->utc()->format('Y-m-d H:i'))->toBe('2026-12-20 05:00');
+});
+
+it('offers the dates of the condominium day late at night', function () {
+    // 23:30 in Sao Paulo is already the 20th in UTC.
+    $this->travelTo(CarbonImmutable::parse('2026-12-19 23:30', 'America/Sao_Paulo'));
+    setSlots([['label' => 'Manhã', 'start' => '08:00', 'end' => '12:00']], minAdvanceHours: 0);
+
+    expect(bookViaBot())->toContain('1 - Dom 20/12 (Manhã)');
+});
+
+it('accepts a typed date with a free period', function () {
+    expect(bookViaBot('22/12'))->toContain('Data: Ter 22/12/2026');
+});
+
+it('rejects a typed date that does not exist', function () {
+    expect(bookViaBot('31/02/2027'))->toContain('Opção inválida')
         ->and(Reservation::count())->toBe(0);
 });
 
-it('rejects a date that does not exist', function () {
-    expect(bookViaBot('31/02/2027'))->toContain('Data inválida')
+it('rejects a typed date with no free period', function () {
+    expect(bookViaBot('18/12/2026'))->toContain('Não há período livre em 18/12/2026')
         ->and(Reservation::count())->toBe(0);
 });
 
-it('rejects a date in the past', function () {
-    expect(bookViaBot('18/12/2026'))->toContain('já passou');
+it('goes back to the area list when the area is deactivated before the date', function () {
+    bookViaBot();
+    $this->area->update(['is_active' => false]);
+
+    expect(residentSays('1'))->toContain('Selecione a área desejada')
+        ->and(Reservation::count())->toBe(0);
 });
 
-it('rejects a time that already passed today', function () {
-    expect(bookViaBot('hoje', '09:00'))->toContain('horário já passou');
-});
-
-it('rejects a time that does not exist', function () {
-    expect(bookViaBot('20/12/2026', '25:00'))->toContain('Horário inválido');
+it('cancels at the summary without booking', function () {
+    expect(bookViaBot('1', '2'))->toContain('1 - Registrar Ocorrência')
+        ->and(Reservation::count())->toBe(0);
 });
 
 it('shows a reservation protocol in local time', function () {
@@ -106,7 +166,6 @@ it('shows a reservation protocol in local time', function () {
         sendFromWhatsApp(RESIDENT_JID, $text, $this->condo, $this->whatsapp);
     }
 
-    // The protocol answer comes right before "anything else?".
-    $texts = array_column($this->whatsapp->sent, 'text');
-    expect($texts[count($texts) - 2])->toContain('Data: 20/12/2026 14:00');
+    // Still cancelable: shown with its actions in "Meus pedidos" (#28).
+    expect($this->whatsapp->lastText())->toContain('Data: Dom 20/12/2026, 14:00–16:00');
 });
