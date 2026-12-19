@@ -18,6 +18,10 @@ use Illuminate\Support\Facades\DB;
  * One attempt at a task in the WhatsApp bot (#43): it starts at the menu
  * and ends when the flow is completed, cancelled, handed off or left idle
  * for TIMEOUT_MINUTES. The next message then opens a new conversation.
+ *
+ * Rows with a flow are the tasks measured in the evaluation (#48). Rows
+ * without one are time spent in the menu or in "anything else?": they end
+ * as cancelled ("não", "sair") or abandoned, and are not tasks.
  */
 class BotConversation extends Model
 {
@@ -160,6 +164,26 @@ class BotConversation extends Model
         }
 
         return true;
+    }
+
+    /**
+     * End an idle conversation. One that never got a message (the "anything
+     * else?" opened after a task, left unanswered) is deleted instead: it
+     * holds no attempt at anything and would only inflate the abandonment
+     * rate (#48). Same guards as close(): only if still open and idle.
+     */
+    public function expire(): bool
+    {
+        if ($this->flow !== null || $this->message_count > 0) {
+            return $this->close(ConversationOutcome::ABANDONED);
+        }
+
+        return static::query()
+            ->whereKey($this->getKey())
+            ->whereNull('ended_at')
+            ->where('message_count', 0)
+            ->where('expires_at', '<=', CarbonImmutable::now())
+            ->delete() === 1;
     }
 
     public function condominium(): BelongsTo
