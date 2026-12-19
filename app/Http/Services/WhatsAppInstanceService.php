@@ -4,6 +4,7 @@ namespace App\Http\Services;
 
 use App\Contracts\WhatsAppProviderInterface;
 use App\Http\Enums\EnumRoleUser;
+use App\Http\Middleware\VerifyWhatsAppWebhook;
 use App\Models\Condominium;
 use App\Models\Membership;
 use App\Models\MessageLog;
@@ -56,10 +57,11 @@ class WhatsAppInstanceService
                 'status' => data_get($created, 'instance.status', 'connecting'),
                 'phone_number_connected' => null,
             ]);
+        }
 
-            $webhookUrl = rtrim(config('whatsapp.internal_url'), '/')
-                .'/api/v1/whatsapp/webhook/'.$instanceName;
-            $this->whatsapp->setWebhook($instanceName, $webhookUrl);
+        // New instances, and those created before #8, get a webhook secret.
+        if (! $instance->webhook_secret_hash) {
+            $this->configureWebhook($instance);
         }
 
         $state = $this->whatsapp->getConnectionState($instance->instance_id);
@@ -82,5 +84,20 @@ class WhatsAppInstanceService
             ->where('condominium_id', $membership->condominium_id)
             ->orderBy('created_at', 'desc')
             ->paginate((int) data_get($filters, 'per_page', 20));
+    }
+
+    /**
+     * Point the instance's webhook at this app with a fresh secret in the
+     * X-Webhook-Secret header (#8). Only the secret's hash is stored.
+     */
+    private function configureWebhook(WhatsappInstance $instance): void
+    {
+        $url = rtrim(config('whatsapp.internal_url'), '/')
+            .'/api/v1/whatsapp/webhook/'.$instance->instance_id;
+
+        $secret = $instance->rotateWebhookSecret();
+        $this->whatsapp->setWebhook($instance->instance_id, $url, [
+            VerifyWhatsAppWebhook::HEADER => $secret,
+        ]);
     }
 }

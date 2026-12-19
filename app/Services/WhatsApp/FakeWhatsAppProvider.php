@@ -75,5 +75,11 @@ class FakeWhatsAppProvider implements WhatsAppProviderInterface
         return null;
     }
 
-    public function setWebhook(string $instance, string $url): void {}
+    /** @var array<string, array{url: string, headers: array}> webhooks set, by instance */
+    public array $webhooks = [];
+
+    public function setWebhook(string $instance, string $url, array $headers = []): void
+    {
+        $this->webhooks[$instance] = compact('url', 'headers');
+    }
 }

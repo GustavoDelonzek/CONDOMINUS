@@ -20,5 +20,8 @@ interface WhatsAppProviderInterface
 
     public function getQrCode(string $instance): ?string;
 
-    public function setWebhook(string $instance, string $url): void;
+    /**
+     * Point the instance's webhook at $url; $headers go with every call.
+     */
+    public function setWebhook(string $instance, string $url, array $headers = []): void;
 }

@@ -77,19 +77,21 @@ test('api throttle is per user: another user on the same ip still works', functi
         ->assertJsonPath('data.id', $userB->id);
 });
 
+// Unsigned webhook calls get 401 (#8), but the throttle runs before the
+// secret check, so they still count: guessing secrets is rate limited too.
 test('whatsapp webhook uses its own limiter and is not capped by the api limiter', function () {
     foreach (range(1, 61) as $attempt) {
-        $this->postJson('/api/v1/whatsapp/webhook/unknown-instance', [])->assertOk();
+        $this->postJson('/api/v1/whatsapp/webhook/unknown-instance', [])->assertUnauthorized();
     }
 
     $response = $this->postJson('/api/v1/whatsapp/webhook/unknown-instance', []);
 
-    $response->assertOk();
+    $response->assertUnauthorized();
 });
 
 test('whatsapp webhook is capped at 120 requests per minute per instance', function () {
     foreach (range(1, 120) as $attempt) {
-        $this->postJson('/api/v1/whatsapp/webhook/condo-a', [])->assertOk();
+        $this->postJson('/api/v1/whatsapp/webhook/condo-a', [])->assertUnauthorized();
     }
 
     $this->postJson('/api/v1/whatsapp/webhook/condo-a', [])->assertTooManyRequests();
@@ -100,5 +102,5 @@ test('a busy instance does not exhaust the webhook limit of other instances', fu
         $this->postJson('/api/v1/whatsapp/webhook/condo-a', []);
     }
 
-    $this->postJson('/api/v1/whatsapp/webhook/condo-b', [])->assertOk();
+    $this->postJson('/api/v1/whatsapp/webhook/condo-b', [])->assertUnauthorized();
 });

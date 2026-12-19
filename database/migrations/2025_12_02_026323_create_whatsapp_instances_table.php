@@ -13,6 +13,8 @@ return new class extends Migration
             $table->foreignUuid('condominium_id')->unique()->constrained('condominiums')->cascadeOnDelete();
             $table->string('instance_id')->unique();
             $table->string('instance_token');
+            // SHA-256 of the secret Evolution sends in X-Webhook-Secret (#8).
+            $table->string('webhook_secret_hash', 64)->nullable();
             $table->string('status'); // connected, disconnected, qrcode
             $table->string('phone_number_connected')->nullable();
             $table->timestampsTz();

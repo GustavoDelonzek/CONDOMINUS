@@ -11,8 +11,15 @@ class WhatsAppWebhookRequest extends FormRequest
         return true;
     }
 
+    /**
+     * Minimal shape of a provider event (#8). Events the bot does not handle
+     * still pass and are ignored by the provider's extractPayloadData().
+     */
     public function rules(): array
     {
-        return [];
+        return [
+            'event' => ['required', 'string'],
+            'data' => ['required', 'array'],
+        ];
     }
 }

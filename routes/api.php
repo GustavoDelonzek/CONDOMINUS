@@ -13,6 +13,7 @@ use App\Http\Enums\EnumRoleUser;
 use App\Http\Middleware\CheckMembership;
 use App\Http\Middleware\RequireRole;
 use App\Http\Middleware\ResponseMiddleware;
+use App\Http\Middleware\VerifyWhatsAppWebhook;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->middleware([
@@ -30,7 +31,7 @@ Route::prefix('v1')->middleware([
     // The provider can burst many events per minute: own limiter instead of `api` (#46).
     Route::post('whatsapp/webhook/{instance}', [WhatsAppController::class, 'handleWebhook'])
         ->withoutMiddleware('throttle:api')
-        ->middleware('throttle:whatsapp-webhook');
+        ->middleware(['throttle:whatsapp-webhook', VerifyWhatsAppWebhook::class]);
 
     Route::middleware(['auth:api'])->group(function () {
 

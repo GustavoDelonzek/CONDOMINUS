@@ -17,15 +17,12 @@ class WhatsAppController extends Controller
 
     public function handleWebhook(WhatsAppWebhookRequest $request, string $instance)
     {
-        $whatsappInstance = WhatsappInstance::where('instance_id', $instance)->first();
-
-        if (!$whatsappInstance) {
-            return response()->json(['status' => 'ignored']);
-        }
+        /** @var WhatsappInstance $whatsappInstance set by VerifyWhatsAppWebhook (#8) */
+        $whatsappInstance = $request->attributes->get('whatsappInstance');
 
         $processed = $this->whatsAppService->handleIncomingWebhook($request->all(), $whatsappInstance);
 
-        if (!$processed) {
+        if (! $processed) {
             return response()->json(['status' => 'ignored']);
         }
 
