@@ -18,6 +18,7 @@ class Condominium extends Model
     protected $fillable = [
         'name',
         'address_full',
+        'timezone',
         'settings',
     ];
 

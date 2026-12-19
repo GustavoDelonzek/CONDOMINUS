@@ -6,24 +6,24 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('users', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->string('full_name')->nullable();
-            $table->string('email')->unique();
-            $table->timestamp('email_verified_at')->nullable();
-            $table->string('password');
+            // Morador que usa só o WhatsApp não tem e-mail nem senha (#15).
+            $table->string('email')->nullable()->unique();
+            $table->timestampTz('email_verified_at')->nullable();
+            $table->string('password')->nullable();
             $table->string('phone_number')->unique();
+            // JID do WhatsApp gravado no primeiro contato (#38).
+            $table->string('wa_jid')->nullable()->unique();
             $table->string('chat_lid')->nullable();
             $table->string('photo_url')->nullable();
             $table->boolean('is_super_admin')->default(false);
             $table->rememberToken();
-            $table->softDeletes();
-            $table->timestamps();
+            $table->softDeletesTz();
+            $table->timestampsTz();
 
             $table->index(['id', 'full_name', 'phone_number']);
         });
@@ -31,12 +31,12 @@ return new class extends Migration
         Schema::create('password_reset_tokens', function (Blueprint $table) {
             $table->string('email')->primary();
             $table->string('token');
-            $table->timestamp('created_at')->nullable();
+            $table->timestampTz('created_at')->nullable();
         });
 
         Schema::create('sessions', function (Blueprint $table) {
             $table->string('id')->primary();
-            $table->foreignId('user_id')->nullable()->index();
+            $table->foreignUuid('user_id')->nullable()->index();
             $table->string('ip_address', 45)->nullable();
             $table->text('user_agent')->nullable();
             $table->longText('payload');
@@ -44,13 +44,8 @@ return new class extends Migration
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
-        Schema::dropIfExists('users');
-        Schema::dropIfExists('password_reset_tokens');
-        Schema::dropIfExists('sessions');
+        Schema::dropIfExists('sessions password_reset_tokens users');
     }
 };

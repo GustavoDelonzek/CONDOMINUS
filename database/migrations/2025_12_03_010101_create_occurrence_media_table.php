@@ -6,9 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('occurrence_media', function (Blueprint $table) {
@@ -16,15 +13,12 @@ return new class extends Migration
             $table->foreignUuid('occurrence_id')->constrained()->cascadeOnDelete();
             $table->text('media_url');
             $table->enum('media_type', ['image', 'video', 'document', 'audio'])->default('image');
-            $table->timestamp('uploaded_at')->nullable();
-            $table->softDeletes();
-            $table->timestamps();
+            $table->timestampTz('uploaded_at')->nullable();
+            $table->softDeletesTz();
+            $table->timestampsTz();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('occurrence_media');

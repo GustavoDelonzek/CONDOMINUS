@@ -6,9 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('units', function (Blueprint $table) {
@@ -17,14 +14,11 @@ return new class extends Migration
             $table->foreignUuid('block_id')->constrained()->cascadeOnDelete();
             $table->string('number');
             $table->string('floor')->nullable();
-            $table->softDeletes();
-            $table->timestamps();
+            $table->softDeletesTz();
+            $table->timestampsTz();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('units');

@@ -6,9 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('bills', function (Blueprint $table) {
@@ -20,15 +17,12 @@ return new class extends Migration
             $table->date('due_date')->nullable();
             $table->string('digitable_line')->nullable();
             $table->text('pdf_url')->nullable();
-            $table->enum('status',  ['pending', 'paid', 'overdue', 'canceled'])->default('pending');
-            $table->softDeletes();
-            $table->timestamps();
+            $table->enum('status', ['pending', 'paid', 'overdue', 'canceled'])->default('pending');
+            $table->softDeletesTz();
+            $table->timestampsTz();
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('bills');
