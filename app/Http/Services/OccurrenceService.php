@@ -257,11 +257,11 @@ class OccurrenceService
 
     /**
      * The resident is told by default (#16); the panel can opt out per save
-     * with notify_resident=false.
+     * with notify_resident=false. A null value keeps the default.
      */
     private function wantsNotification(array $data): bool
     {
-        return (bool) data_get($data, 'notify_resident', true);
+        return (bool) (data_get($data, 'notify_resident') ?? true);
     }
 
     /**

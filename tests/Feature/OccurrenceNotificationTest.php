@@ -140,6 +140,16 @@ describe('what notifies', function () {
             ->and(MessageLog::count())->toBe(0)
             ->and(notificationEvents($this->occurrence))->toBeEmpty();
     });
+
+    test('a null notify_resident is rejected instead of silently switching the notice off', function () {
+        notifyPatch(['status' => 'in_progress', 'notify_resident' => null])
+            ->assertUnprocessable()->assertJsonValidationErrors('notify_resident');
+        notifyPost(['type' => 'public_reply', 'body' => 'Oi.', 'notify_resident' => null])
+            ->assertUnprocessable()->assertJsonValidationErrors('notify_resident');
+
+        expect($this->whatsapp->sent)->toBeEmpty()
+            ->and($this->occurrence->fresh()->status)->toBe('open');
+    });
 });
 
 describe('outcome in the timeline', function () {
