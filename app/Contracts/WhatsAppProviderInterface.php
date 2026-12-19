@@ -5,9 +5,20 @@ namespace App\Contracts;
 interface WhatsAppProviderInterface
 {
     public function extractPayloadData(array $payload): ?array;
-    public function sendMessage(string $instance, string $to, string $text): void;
+
+    /**
+     * Send a text message and return the provider's message id.
+     *
+     * Throws when the message was not accepted (HTTP error or connection
+     * failure), so the sending job can retry or mark it failed (#36).
+     */
+    public function sendMessage(string $instance, string $to, string $text): ?string;
+
     public function createInstance(string $instance): array;
+
     public function getConnectionState(string $instance): string;
+
     public function getQrCode(string $instance): ?string;
+
     public function setWebhook(string $instance, string $url): void;
 }

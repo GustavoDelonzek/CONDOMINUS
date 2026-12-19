@@ -2,10 +2,13 @@
 
 namespace App\Http\Services;
 
+use App\Enums\MessageStatus;
 use App\Http\Enums\EnumRoleUser;
-use App\Jobs\SendOccurrenceResponseNotification;
+use App\Jobs\SendWhatsAppMessages;
+use App\Models\MessageLog;
 use App\Models\Occurrence;
 use App\Models\WhatsappInstance;
+use App\Services\WhatsApp\OutgoingMessage;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -49,7 +52,7 @@ class OccurrenceService
         $nextStatus = data_get($data, 'status');
         $allowed = self::ALLOWED_TRANSITIONS[$occurrence->status] ?? [];
 
-        if (!in_array($nextStatus, $allowed, true)) {
+        if (! in_array($nextStatus, $allowed, true)) {
             throw new UnprocessableEntityHttpException(
                 "Invalid status transition from \"{$occurrence->status}\" to \"{$nextStatus}\"."
             );
@@ -72,19 +75,37 @@ class OccurrenceService
         if (data_get($data, 'notify_resident') && $adminResponse) {
             $occurrence->loadMissing('user');
             if ($occurrence->user?->phone_number) {
-                $instanceName = WhatsappInstance::where('condominium_id', $occurrence->condominium_id)
-                    ->value('instance_id');
-
-                SendOccurrenceResponseNotification::dispatch(
-                    $occurrence->condominium_id,
-                    $occurrence->user->id,
-                    $occurrence->user->phone_number,
-                    $adminResponse,
-                    $instanceName,
-                );
+                $this->notifyResident($occurrence, $adminResponse);
             }
         }
 
         return $occurrence->fresh(['unit.block', 'user', 'occurrenceMedias']);
+    }
+
+    /**
+     * Send the syndic's answer to the resident (#36). The log starts as
+     * queued; without a WhatsApp instance it is failed right away, so the
+     * panel never shows a message that was not sent.
+     */
+    private function notifyResident(Occurrence $occurrence, string $text): void
+    {
+        $user = $occurrence->user;
+        // The JID seen on WhatsApp if known; else the number without "+".
+        $to = $user->wa_jid ?? ltrim($user->phone_number, '+');
+        $message = OutgoingMessage::logged($occurrence->condominium_id, $user->id, $to, $text);
+
+        $instanceName = WhatsappInstance::where('condominium_id', $occurrence->condominium_id)
+            ->value('instance_id');
+
+        if (! $instanceName) {
+            MessageLog::whereKey($message->messageLogId)->update([
+                'status' => MessageStatus::FAILED,
+                'error' => 'Condominium has no WhatsApp instance.',
+            ]);
+
+            return;
+        }
+
+        SendWhatsAppMessages::dispatch($instanceName, [$message])->onQueue('notifications');
     }
 }

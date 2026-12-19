@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MessageStatus;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,13 @@ class MessageLog extends Model
         'content',
         'media_url',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'status' => MessageStatus::class,
+        ];
+    }
 
     public function user(): BelongsTo
     {

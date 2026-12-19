@@ -42,7 +42,7 @@ services:
     container_name: condominus-worker
     restart: unless-stopped
     working_dir: /var/www
-    command: php artisan queue:work --tries=3
+    command: php artisan queue:work --queue=bot,notifications,default
     volumes:
       - ./:/var/www
     networks:

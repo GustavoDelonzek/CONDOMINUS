@@ -4,7 +4,6 @@ namespace App\Services\WhatsApp;
 
 use App\Contracts\WhatsAppProviderInterface;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Log;
 
 class EvolutionApiProvider implements WhatsAppProviderInterface
 {
@@ -54,7 +53,7 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
         ];
     }
 
-    public function sendMessage(string $instance, string $to, string $text): void
+    public function sendMessage(string $instance, string $to, string $text): ?string
     {
         $url = config('whatsapp.evolution.url');
         $apiKey = config('whatsapp.evolution.key');
@@ -64,18 +63,19 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
             $remoteJid .= '@s.whatsapp.net';
         }
 
-        try {
-            Http::withHeaders([
-                'apikey' => $apiKey,
-                'Content-Type' => 'application/json',
+        // throw() turns non-2xx answers into RequestException; connection
+        // failures already throw ConnectionException. Both reach the job (#36).
+        $response = Http::withHeaders([
+            'apikey' => $apiKey,
+            'Content-Type' => 'application/json',
+        ])
+            ->post("{$url}/message/sendText/{$instance}", [
+                'number' => $remoteJid,
+                'text' => $text,
             ])
-                ->post("{$url}/message/sendText/{$instance}", [
-                    'number' => $remoteJid,
-                    'text' => $text,
-                ]);
-        } catch (\Exception $e) {
-            Log::error('Evolution API Error: '.$e->getMessage());
-        }
+            ->throw();
+
+        return data_get($response->json(), 'key.id');
     }
 
     public function createInstance(string $instance): array

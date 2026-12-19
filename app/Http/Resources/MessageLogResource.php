@@ -17,6 +17,8 @@ class MessageLogResource extends JsonResource
         return [
             'id' => $this->id,
             'direction' => $this->direction,
+            'status' => $this->status,
+            'error' => $this->error,
             'content' => $this->content,
             'media_url' => $this->media_url,
             'phone_number' => $this->phone_number,
