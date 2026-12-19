@@ -58,8 +58,10 @@ class OccurrenceResource extends JsonResource
             ]),
             'occurrence_media' => $this->whenLoaded('occurrenceMedias', fn () => $this->occurrenceMedias->map(fn ($media) => [
                 'id' => $media->id,
-                'media_url' => $media->media_url,
+                // Authenticated route (JWT and X-Condo-Id), not a public URL (#11).
+                'media_url' => route('occurrences.media', ['occurrence' => $this->id, 'media' => $media->id]),
                 'media_type' => $media->media_type,
+                'mime_type' => $media->mime_type,
                 'uploaded_at' => $media->uploaded_at,
             ])),
             'created_at' => $this->created_at,

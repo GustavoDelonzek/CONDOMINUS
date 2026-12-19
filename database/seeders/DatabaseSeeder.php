@@ -13,6 +13,8 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Support\Phone;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * Seeder único do projeto: rode sempre `php artisan db:seed` (sem --class).
@@ -352,7 +354,7 @@ class DatabaseSeeder extends Seeder
                 'description' => 'Som alto vindo do apartamento vizinho após as 22h, dificultando o descanso.',
                 'status' => 'open',
                 'priority' => 'high',
-                'media' => [['type' => 'image', 'url' => 'https://placehold.co/600x400/png?text=Evidencia+1']],
+                'media' => [['type' => 'image', 'label' => 'Evidencia 1']],
             ],
             [
                 'user' => $carla,
@@ -385,8 +387,8 @@ class DatabaseSeeder extends Seeder
                 'admin_response' => 'Já acionamos a equipe de manutenção para verificar o andar superior.',
                 'responded_at' => now()->subHours(1),
                 'media' => [
-                    ['type' => 'image', 'url' => 'https://placehold.co/600x400/png?text=Mancha+no+teto'],
-                    ['type' => 'document', 'url' => 'https://placehold.co/600x800/png?text=Laudo+PDF'],
+                    ['type' => 'image', 'label' => 'Mancha no teto'],
+                    ['type' => 'image', 'label' => 'Laudo'],
                 ],
             ],
             [
@@ -491,15 +493,39 @@ class DatabaseSeeder extends Seeder
             );
 
             foreach ($data['media'] ?? [] as $media) {
-                OccurrenceMedia::firstOrCreate([
-                    'occurrence_id' => $occurrence->id,
-                    'media_url' => $media['url'],
-                ], [
-                    'media_type' => $media['type'],
-                    'uploaded_at' => now(),
-                ]);
+                $this->seedMedia($occurrence, $media['type'], $media['label']);
             }
         }
+    }
+
+    /**
+     * A placeholder PNG on the private disk, as the bot stores photos (#11).
+     */
+    private function seedMedia(Occurrence $occurrence, string $type, string $label): void
+    {
+        $path = "condos/{$occurrence->condominium_id}/occurrences/{$occurrence->id}/seed-".Str::slug($label).'.png';
+
+        if (OccurrenceMedia::where('occurrence_id', $occurrence->id)->where('path', $path)->exists()) {
+            return;
+        }
+
+        $image = imagecreatetruecolor(600, 400);
+        imagefill($image, 0, 0, imagecolorallocate($image, 203, 213, 225));
+        imagestring($image, 5, 20, 190, $label, imagecolorallocate($image, 30, 41, 59));
+        ob_start();
+        imagepng($image);
+        $png = ob_get_clean();
+
+        Storage::disk(OccurrenceMedia::DISK)->put($path, $png);
+
+        OccurrenceMedia::create([
+            'occurrence_id' => $occurrence->id,
+            'path' => $path,
+            'media_type' => $type,
+            'mime_type' => 'image/png',
+            'size_bytes' => strlen($png),
+            'uploaded_at' => now(),
+        ]);
     }
 
     private function makeUser(

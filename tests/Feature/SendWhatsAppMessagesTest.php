@@ -113,6 +113,11 @@ it('retries a transient failure without sending twice or out of order', function
         }
 
         public function setWebhook(string $instance, string $url, array $headers = []): void {}
+
+        public function downloadMedia(string $instance, string $messageId): App\Services\WhatsApp\MediaFile
+        {
+            return $this->inner->downloadMedia($instance, $messageId);
+        }
     };
     expect(fn () => $job()->handle($flaky))->toThrow(RuntimeException::class);
     expect(statusOf($first))->toBe(MessageStatus::SENT)

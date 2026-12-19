@@ -9,9 +9,13 @@ use App\Http\Resources\OccurrenceEventResource;
 use App\Http\Resources\OccurrenceResource;
 use App\Http\Services\OccurrenceService;
 use App\Models\Occurrence;
+use App\Models\OccurrenceMedia;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 class OccurrenceController extends Controller
 {
@@ -47,5 +51,26 @@ class OccurrenceController extends Controller
         return OccurrenceEventResource::make(
             $this->occurrenceService->addEvent($occurrence, $request->validated())
         )->response()->setStatusCode(201);
+    }
+
+    /**
+     * The file of a photo, for the panel (#11). Private disk, so this
+     * authenticated route is the only way to it; the panel fetches it as a
+     * blob, since an <img> does not send the token.
+     */
+    public function media(Request $request, Occurrence $occurrence, string $media): StreamedResponse
+    {
+        $media = $this->occurrenceService->media($occurrence, $media, $request->input('current_membership'));
+        $disk = Storage::disk(OccurrenceMedia::DISK);
+
+        if (! $disk->exists($media->path)) {
+            throw new NotFoundHttpException('Media not found.');
+        }
+
+        return $disk->response($media->path, basename($media->path), [
+            'Content-Type' => $media->mime_type ?? 'application/octet-stream',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=300',
+        ]);
     }
 }

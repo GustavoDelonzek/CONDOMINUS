@@ -58,6 +58,7 @@ function isolationRoutes(): array
         'occurrences update status' => ['PATCH', '/api/v1/occurrences/{occurrence}', Occurrence::class],
         'occurrence events index' => ['GET', '/api/v1/occurrences/{occurrence}/events', Occurrence::class],
         'occurrence events store' => ['POST', '/api/v1/occurrences/{occurrence}/events', Occurrence::class],
+        'occurrence media show' => ['GET', '/api/v1/occurrences/{occurrence}/media/{media}', Occurrence::class],
         'whatsapp instance show' => ['GET', '/api/v1/whatsapp/instance', null],
         'whatsapp instance connect' => ['POST', '/api/v1/whatsapp/instance', null],
         'whatsapp messages' => ['GET', '/api/v1/whatsapp/messages', null],

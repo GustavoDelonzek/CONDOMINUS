@@ -129,12 +129,12 @@ describe('bot flow', function () {
     });
 
     it('registers after the confirmation, with protocol, status and the category priority', function () {
-        $replies = doraSays('oi', '1', '4', 'Portão da garagem aberto', 'sim');
+        $replies = doraSays('oi', '1', '4', 'Portão da garagem aberto', 'pular', 'sim');
 
         expect($replies[2])->toBe("*Segurança*\nAgora, descreva o que aconteceu em detalhes:")
-            ->and($replies[3])->toContain("Assunto: Segurança\nDescrição: Portão da garagem aberto")
+            ->and($replies[4])->toContain("Assunto: Segurança\nDescrição: Portão da garagem aberto")
             ->toContain('1 - Confirmar')->toContain('2 - Cancelar')
-            ->and($replies[4])->toContain('*Protocolo:* OC-1')->toContain('Assunto: Segurança')->toContain('Status: Aberta');
+            ->and($replies[5])->toContain('*Protocolo:* OC-1')->toContain('Assunto: Segurança')->toContain('Status: Aberta');
 
         expect(Occurrence::sole())
             ->category->toBe(OccurrenceCategory::SECURITY)
@@ -146,7 +146,7 @@ describe('bot flow', function () {
     });
 
     it('picks the category by name', function () {
-        doraSays('oi', '1', 'áreas', 'Academia sem luz', '1');
+        doraSays('oi', '1', 'áreas', 'Academia sem luz', 'pular', '1');
 
         expect(Occurrence::sole()->category)->toBe(OccurrenceCategory::COMMON_AREAS)
             ->and(Occurrence::sole()->priority)->toBe('medium');
@@ -171,16 +171,16 @@ describe('bot flow', function () {
     });
 
     it('registers nothing when the resident cancels at the summary', function () {
-        $replies = doraSays('oi', '1', '5', 'Água', '2');
+        $replies = doraSays('oi', '1', '5', 'Água', 'pular', '2');
 
-        expect($replies[4])->toBe('Tudo bem, cancelei. Nada foi registrado.')
-            ->and($replies[5])->toContain('1 - Registrar Ocorrência')
+        expect($replies[5])->toBe('Tudo bem, cancelei. Nada foi registrado.')
+            ->and($replies[6])->toContain('1 - Registrar Ocorrência')
             ->and(Occurrence::count())->toBe(0)
             ->and(BotConversation::whereNotNull('ended_at')->sole()->outcome)->toBe(ConversationOutcome::CANCELLED);
     });
 
     it('asks again on an answer that is neither confirm nor cancel', function () {
-        doraSays('oi', '1', '5', 'Água');
+        doraSays('oi', '1', '5', 'Água', 'pular');
 
         expect(doraSays('talvez')[0])->toBe('Responda *1* para confirmar ou *2* para cancelar.')
             ->and(BotConversation::sole()->state)->toBe(BotState::OCCURRENCE_CONFIRM)
@@ -188,13 +188,14 @@ describe('bot flow', function () {
     });
 
     it('lets the resident fix the description from the summary', function () {
-        doraSays('oi', '1', '5', 'Água');
+        doraSays('oi', '1', '5', 'Água', 'pular');
 
-        expect(doraSays('voltar')[0])->toBe('Agora, descreva o que aconteceu em detalhes:');
+        expect(doraSays('voltar')[0])->toContain('envie *uma foto*')
+            ->and(doraSays('voltar')[0])->toBe('Agora, descreva o que aconteceu em detalhes:');
 
-        $replies = doraSays('Água no teto do banheiro', '1');
+        $replies = doraSays('Água no teto do banheiro', 'pular', '1');
 
-        expect($replies[0])->toContain('Descrição: Água no teto do banheiro')
+        expect($replies[1])->toContain('Descrição: Água no teto do banheiro')
             ->and(Occurrence::sole())
             ->category->toBe(OccurrenceCategory::LEAK)
             ->description->toBe('Água no teto do banheiro');

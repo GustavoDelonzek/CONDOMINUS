@@ -67,7 +67,7 @@ function syndicTestSentTo(string $to): array
 
 describe('new occurrence (#51)', function () {
     it('tells the syndic with protocol, category, unit and the description', function () {
-        elisaSays('oi', '1', 'Vazamento', 'Água pingando no teto da garagem', '1');
+        elisaSays('oi', '1', 'Vazamento', 'Água pingando no teto da garagem', 'pular', '1');
 
         $toSyndic = syndicTestSentTo('5541933332222');
 
@@ -87,7 +87,7 @@ describe('new occurrence (#51)', function () {
     });
 
     it('cuts a long description', function () {
-        elisaSays('oi', '1', 'Barulho', str_repeat('a', 300), '1');
+        elisaSays('oi', '1', 'Barulho', str_repeat('a', 300), 'pular', '1');
 
         expect(syndicTestSentTo('5541933332222')[0]['text'])
             ->toContain('"'.str_repeat('a', 200).'…"');
@@ -113,7 +113,7 @@ describe('new occurrence (#51)', function () {
         $elsewhere = User::factory()->create();
         Membership::factory()->syndic()->create(['user_id' => $elsewhere->id]);
 
-        elisaSays('oi', '1', 'Limpeza', 'Lixo no hall', '1');
+        elisaSays('oi', '1', 'Limpeza', 'Lixo no hall', 'pular', '1');
 
         $told = MessageLog::where('direction', 'outbound')
             ->where('user_id', '!=', $this->elisa->id)
@@ -131,7 +131,7 @@ describe('new occurrence (#51)', function () {
         Membership::where('role', 'syndic')->update(['notify_new_occurrences' => false]);
         Log::spy();
 
-        elisaSays('oi', '1', 'Vazamento', 'Água no teto', '1');
+        elisaSays('oi', '1', 'Vazamento', 'Água no teto', 'pular', '1');
 
         expect(Occurrence::count())->toBe(1)
             ->and(syndicTestSentTo('5541933332222'))->toBe([]);
@@ -141,7 +141,7 @@ describe('new occurrence (#51)', function () {
     it('registers the occurrence when the condominium has no WhatsApp instance', function () {
         WhatsappInstance::query()->delete();
 
-        elisaSays('oi', '1', 'Vazamento', 'Água no teto', '1');
+        elisaSays('oi', '1', 'Vazamento', 'Água no teto', 'pular', '1');
 
         expect(Occurrence::count())->toBe(1)
             ->and(syndicTestSentTo('5541933332222'))->toBe([])
@@ -151,7 +151,7 @@ describe('new occurrence (#51)', function () {
     it('queues the message on the notifications queue, after the commit', function () {
         Queue::fake();
 
-        elisaSays('oi', '1', 'Vazamento', 'Água no teto', '1');
+        elisaSays('oi', '1', 'Vazamento', 'Água no teto', 'pular', '1');
 
         Queue::assertPushedOn('notifications', SendWhatsAppMessages::class, fn (SendWhatsAppMessages $job) => $job->messages[0]->to === '5541933332222'
             && str_contains($job->messages[0]->text, 'OC-1')
@@ -159,7 +159,7 @@ describe('new occurrence (#51)', function () {
     });
 
     it('does not tell anyone of a cancelled occurrence', function () {
-        elisaSays('oi', '1', 'Vazamento', 'Água no teto', '2');
+        elisaSays('oi', '1', 'Vazamento', 'Água no teto', 'pular', '2');
 
         expect(syndicTestSentTo('5541933332222'))->toBe([]);
     });

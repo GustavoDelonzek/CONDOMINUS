@@ -11,7 +11,7 @@ enum BotState: string
     case UNIT_CHOICE = 'unit_choice';
     case OCCURRENCE_CATEGORY = 'occurrence_category';
     case OCCURRENCE_DESCRIPTION = 'occurrence_description';
-    /** Ready for the photo of #11; not in the flow yet. */
+    /** One optional photo, or "pular" (#11). */
     case OCCURRENCE_PHOTO = 'occurrence_photo';
     case OCCURRENCE_CONFIRM = 'occurrence_confirm';
     case RESERVATION_AREA = 'reservation_area';

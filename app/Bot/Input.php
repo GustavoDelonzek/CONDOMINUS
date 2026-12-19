@@ -13,9 +13,13 @@ final class Input
 
     /**
      * @param  string  $type  text, or the kind of media (image, audio, sticker...)
+     * @param  ?string  $messageId  provider id of the message, to download its media (#11)
      */
-    public function __construct(string $text, public readonly string $type = 'text')
-    {
+    public function __construct(
+        string $text,
+        public readonly string $type = 'text',
+        public readonly ?string $messageId = null,
+    ) {
         $this->text = trim($text);
     }
 

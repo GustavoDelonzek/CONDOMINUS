@@ -14,6 +14,7 @@ use App\Models\Membership;
 use App\Models\MessageLog;
 use App\Models\Occurrence;
 use App\Models\OccurrenceEvent;
+use App\Models\OccurrenceMedia;
 use App\Models\User;
 use App\Models\WhatsappInstance;
 use App\Services\WhatsApp\OutgoingMessage;
@@ -26,6 +27,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 class OccurrenceService
@@ -217,6 +219,56 @@ class OccurrenceService
         }
 
         return $event->load('actor');
+    }
+
+    /**
+     * A photo the resident sent, already stored on the private disk (#11),
+     * and its attachment_added event, credited to the resident. The
+     * caption, if any, is the event's text.
+     */
+    public function attachMedia(Occurrence $occurrence, string $path, string $mimeType, int $size, ?string $providerMessageId, ?string $caption = null): OccurrenceMedia
+    {
+        return DB::transaction(function () use ($occurrence, $path, $mimeType, $size, $providerMessageId, $caption) {
+            $media = $occurrence->occurrenceMedias()->create([
+                'path' => $path,
+                'media_type' => 'image',
+                'mime_type' => $mimeType,
+                'size_bytes' => $size,
+                'provider_message_id' => $providerMessageId,
+                'uploaded_at' => now(),
+            ]);
+
+            $caption = trim((string) $caption);
+
+            $occurrence->events()->create([
+                'condominium_id' => $occurrence->condominium_id,
+                'type' => OccurrenceEventType::ATTACHMENT_ADDED,
+                'actor_type' => OccurrenceActor::RESIDENT,
+                'actor_user_id' => $occurrence->user_id,
+                'body' => $caption === '' ? null : $caption,
+                'payload' => [
+                    'media_id' => $media->id,
+                    'media_type' => 'image',
+                    'mime_type' => $mimeType,
+                    'size_bytes' => $size,
+                ],
+            ]);
+
+            return $media;
+        });
+    }
+
+    /**
+     * A file of the occurrence, for the panel: same condominium, and looked
+     * up among this occurrence's files only (404 for any other id).
+     */
+    public function media(Occurrence $occurrence, string $mediaId, ?Membership $membership): OccurrenceMedia
+    {
+        $this->assertSameCondominium($occurrence, $membership);
+
+        $media = Str::isUuid($mediaId) ? $occurrence->occurrenceMedias()->find($mediaId) : null;
+
+        return $media ?? throw new NotFoundHttpException('Media not found.');
     }
 
     /**

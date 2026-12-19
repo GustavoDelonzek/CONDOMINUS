@@ -67,13 +67,13 @@ it('opens a conversation at the menu on the first message, counting it', functio
 });
 
 it('records a completed occurrence and continues in a new conversation', function () {
-    engineAnaSays('oi', '1', 'Vazamento', 'Água no teto', '1');
+    engineAnaSays('oi', '1', 'Vazamento', 'Água no teto', 'pular', '1');
 
     $done = BotConversation::whereNotNull('ended_at')->sole();
     expect($done)
         ->flow->toBe(BotFlow::OCCURRENCE)
         ->outcome->toBe(ConversationOutcome::COMPLETED)
-        ->message_count->toBe(5)
+        ->message_count->toBe(6)
         ->invalid_input_count->toBe(0)
         ->and(engineOpenConversation())
         ->state->toBe(BotState::ANYTHING_ELSE)
@@ -82,7 +82,7 @@ it('records a completed occurrence and continues in a new conversation', functio
 });
 
 it('keeps the answers of the flow in the conversation data', function () {
-    engineAnaSays('oi', '1', 'Vazamento', 'Água no teto');
+    engineAnaSays('oi', '1', 'Vazamento', 'Água no teto', 'pular');
 
     expect(engineOpenConversation())
         ->state->toBe(BotState::OCCURRENCE_CONFIRM)

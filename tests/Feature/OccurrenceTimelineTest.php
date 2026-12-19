@@ -86,7 +86,7 @@ describe('created event', function () {
             'unit_id' => App\Models\Unit::factory()->create(['condominium_id' => $this->condo->id])->id,
         ]);
 
-        foreach (['oi', '1', 'Vazamento', 'Água no corredor', '1'] as $text) {
+        foreach (['oi', '1', 'Vazamento', 'Água no corredor', 'pular', '1'] as $text) {
             sendFromWhatsApp('5541988887777@s.whatsapp.net', $text, $this->condo, $whatsapp);
         }
 

@@ -60,6 +60,46 @@ class FakeWhatsAppProvider implements WhatsAppProviderInterface
         return $id;
     }
 
+    /** @var array<string, MediaFile> media the fake can deliver, by message id */
+    private array $media = [];
+
+    /** @var list<array{instance: string, message_id: string}> */
+    public array $downloads = [];
+
+    private int $downloadFailures = 0;
+
+    /** Make the next $times downloads throw. */
+    public function failNextDownload(int $times = 1): static
+    {
+        $this->downloadFailures += $times;
+
+        return $this;
+    }
+
+    /**
+     * Make the media message $messageId downloadable (#11).
+     */
+    public function withMedia(string $messageId, string $contents, ?string $mimetype = 'image/jpeg'): static
+    {
+        $this->media[$messageId] = new MediaFile($contents, $mimetype);
+
+        return $this;
+    }
+
+    public function downloadMedia(string $instance, string $messageId): MediaFile
+    {
+        $this->downloads[] = ['instance' => $instance, 'message_id' => $messageId];
+
+        if ($this->downloadFailures > 0) {
+            $this->downloadFailures--;
+
+            throw new RuntimeException('Fake provider download failure');
+        }
+
+        return $this->media[$messageId]
+            ?? throw new RuntimeException("Fake provider has no media for message {$messageId}.");
+    }
+
     public function createInstance(string $instance): array
     {
         return ['instance' => ['instanceName' => $instance]];

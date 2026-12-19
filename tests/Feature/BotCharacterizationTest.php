@@ -61,13 +61,14 @@ it('answers the first message with the main menu', function () {
 
 // #40: category instead of title, and a summary to confirm.
 it('registers an occurrence: category, description, confirmation, protocol', function () {
-    $replies = brunoSays('oi', '1', '5', 'Água no teto da garagem', '1');
+    $replies = brunoSays('oi', '1', '5', 'Água no teto da garagem', 'pular', '1');
 
     expect($replies[1])->toContain('Qual é o assunto?')->toContain('5 - Vazamento')
         ->and($replies[2])->toContain('descreva o que aconteceu')
-        ->and($replies[3])->toContain('Confira sua ocorrência')
-        ->and($replies[4])->toContain('Ocorrência registrada com sucesso!')->toContain('OC-1')
-        ->and($replies[5])->toBe('Posso te ajudar com mais alguma coisa? (Sim/Não)');
+        ->and($replies[3])->toContain('envie *uma foto*')->toContain('*pular*')
+        ->and($replies[4])->toContain('Confira sua ocorrência')->toContain('Foto: não enviada')
+        ->and($replies[5])->toContain('Ocorrência registrada com sucesso!')->toContain('OC-1')
+        ->and($replies[6])->toBe('Posso te ajudar com mais alguma coisa? (Sim/Não)');
 
     expect(Occurrence::sole())
         ->user_id->toBe($this->bruno->id)
@@ -80,9 +81,9 @@ it('registers an occurrence: category, description, confirmation, protocol', fun
 
 it('cuts a long description in the summary but registers it whole', function () {
     $long = str_repeat('a', 800);
-    $replies = brunoSays('oi', '1', '5', $long);
+    $replies = brunoSays('oi', '1', '5', $long, 'pular');
 
-    expect($replies[3])->toContain(str_repeat('a', 500).'…')->not->toContain(str_repeat('a', 501));
+    expect($replies[4])->toContain(str_repeat('a', 500).'…')->not->toContain(str_repeat('a', 501));
 
     brunoSays('1');
 
@@ -93,7 +94,7 @@ it('asks the category again when a conversation lacks it', function () {
     brunoSays('oi', '1', '5');
     App\Models\BotConversation::sole()->update(['data' => []]);
 
-    $replies = brunoSays('Água no teto da garagem');
+    $replies = brunoSays('Água no teto da garagem', 'pular');
 
     expect(end($replies))->toContain('Qual é o assunto?')
         ->and(App\Models\BotConversation::sole()->state)->toBe(App\Bot\BotState::OCCURRENCE_CATEGORY);
@@ -166,7 +167,7 @@ it('registers a message to the syndic on option 4, with a protocol', function ()
 });
 
 it('says goodbye on "não" and shows the menu again on "sim"', function () {
-    brunoSays('oi', '1', 'Barulho', 'Som alto às 23h', '1', 'sim');
+    brunoSays('oi', '1', 'Barulho', 'Som alto às 23h', 'pular', '1', 'sim');
     expect($this->whatsapp->lastText())->toContain('1 - Registrar Ocorrência');
 
     brunoSays('3', 'OC-1', 'não');
