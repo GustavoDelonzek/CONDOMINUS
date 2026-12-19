@@ -15,7 +15,7 @@ class UnitService
     {
         $membership = data_get($filters, 'membership');
 
-        if ($membership->condominium_id !== $filters['condominium_id']) {
+        if (isset($filters['condominium_id']) && $membership->condominium_id !== $filters['condominium_id']) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 

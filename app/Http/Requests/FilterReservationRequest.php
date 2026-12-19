@@ -19,7 +19,7 @@ class FilterReservationRequest extends FormRequest
         return [
             'status' => 'sometimes|string|in:pending,confirmed,canceled,completed,denied',
             'common_area_id' => 'sometimes|string|exists:common_areas,id',
-            'per_page' => 'sometimes|integer|min:1',
+            'per_page' => 'sometimes|integer|min:1|max:100',
         ];
     }
 }

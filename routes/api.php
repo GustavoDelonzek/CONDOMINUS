@@ -24,8 +24,13 @@ Route::prefix('v1')->middleware([
         ]);
     });
 
-    Route::post('login', [AuthController::class, 'login']);
-    Route::post('whatsapp/webhook/{instance}', [WhatsAppController::class, 'handleWebhook']);
+    Route::post('login', [AuthController::class, 'login'])
+        ->middleware('throttle:login');
+
+    // The provider can burst many events per minute: own limiter instead of `api` (#46).
+    Route::post('whatsapp/webhook/{instance}', [WhatsAppController::class, 'handleWebhook'])
+        ->withoutMiddleware('throttle:api')
+        ->middleware('throttle:whatsapp-webhook');
 
     Route::middleware(['auth:api'])->group(function () {
 

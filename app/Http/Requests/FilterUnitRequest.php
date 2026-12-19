@@ -21,7 +21,7 @@ class FilterUnitRequest extends FormRequest
             'block_id' => 'sometimes|string|exists:blocks,id',
             'number' => 'sometimes|string',
             'floor' => 'sometimes|string',
-            'per_page' => 'sometimes|integer|min:1',
+            'per_page' => 'sometimes|integer|min:1|max:100',
         ];
     }
 }
