@@ -79,14 +79,19 @@ class ReservationLifecycleService
      */
     public function cancelByResident(Reservation $reservation, User $resident): Reservation
     {
-        $this->assertCancelableByResident($reservation, $resident);
+        return DB::transaction(function () use ($reservation, $resident) {
+            // Checked again under the row lock: the syndic may have confirmed
+            // a pending one in between, which brings in cancel_until_hours.
+            $locked = Reservation::whereKey($reservation->id)->lockForUpdate()->firstOrFail();
+            $this->assertCancelableByResident($locked, $resident);
 
-        try {
-            return $this->transition($reservation, ReservationStatus::CANCELED, $resident);
-        } catch (UnprocessableEntityHttpException) {
-            // Decided or expired in the meantime.
-            throw new BookingRuleViolation(BookingRuleViolation::NOT_CANCELABLE, 'Essa reserva não pode mais ser cancelada.');
-        }
+            try {
+                return $this->transition($reservation, ReservationStatus::CANCELED, $resident);
+            } catch (UnprocessableEntityHttpException) {
+                // Decided or expired in the meantime.
+                throw new BookingRuleViolation(BookingRuleViolation::NOT_CANCELABLE, 'Essa reserva não pode mais ser cancelada.');
+            }
+        });
     }
 
     /**
