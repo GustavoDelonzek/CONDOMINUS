@@ -17,6 +17,9 @@ use App\Models\OccurrenceEvent;
 use App\Models\User;
 use App\Models\WhatsappInstance;
 use App\Services\WhatsApp\OutgoingMessage;
+use App\Support\ListingFilters;
+use App\Support\ProtocolNumber;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -32,22 +35,69 @@ class OccurrenceService
 
     public function getAllOccurrences(array $filters): LengthAwarePaginator
     {
-        $membership = data_get($filters, 'membership');
-
-        $query = Occurrence::query()
-            ->with(['unit.block', 'user', 'occurrenceMedias'])
-            ->where('condominium_id', $membership->condominium_id);
+        $query = $this->filteredQuery($filters)
+            ->with(['unit.block', 'user', 'occurrenceMedias']);
 
         if ($status = data_get($filters, 'status')) {
             $query->where('status', $status);
         }
 
-        if ($priority = data_get($filters, 'priority')) {
-            $query->where('priority', $priority);
+        // "Ordenação por idade": newest first by default, oldest first to
+        // work the queue. The number breaks ties for a stable pagination.
+        $direction = data_get($filters, 'sort') === 'oldest' ? 'asc' : 'desc';
+
+        return $query->orderBy('created_at', $direction)
+            ->orderBy('number', $direction)
+            ->paginate((int) data_get($filters, 'per_page', 15));
+    }
+
+    /**
+     * Occurrences per status for the inbox tabs (#53): every filter but
+     * the status itself, so each tab shows what it would list.
+     *
+     * @return array<string, int>
+     */
+    public function countsByStatus(array $filters): array
+    {
+        return ListingFilters::countsByStatus(
+            $this->filteredQuery($filters),
+            array_map(fn (OccurrenceStatus $status) => $status->value, OccurrenceStatus::cases()),
+        );
+    }
+
+    /**
+     * The condominium of the session and the filters of the listing,
+     * except status and order (#53).
+     */
+    private function filteredQuery(array $filters): Builder
+    {
+        $condominiumId = data_get($filters, 'membership')->condominium_id;
+
+        $query = Occurrence::query()->where('condominium_id', $condominiumId);
+
+        foreach (['category', 'priority', 'unit_id'] as $field) {
+            if ($value = data_get($filters, $field)) {
+                $query->where($field, $value);
+            }
         }
 
-        return $query->orderBy('created_at', 'desc')
-            ->paginate((int) data_get($filters, 'per_page', 15));
+        ListingFilters::period($query, 'created_at', $condominiumId, data_get($filters, 'date_from'), data_get($filters, 'date_to'));
+
+        if (($search = trim((string) data_get($filters, 'search'))) !== '') {
+            $number = ListingFilters::protocolNumber($search, ProtocolNumber::OCCURRENCE);
+            $like = ListingFilters::contains($search);
+
+            $query->where(function (Builder $query) use ($number, $like) {
+                $query->where('title', 'ilike', $like)
+                    ->orWhere('description', 'ilike', $like);
+
+                if ($number !== null) {
+                    $query->orWhere('number', $number);
+                }
+            });
+        }
+
+        return $query;
     }
 
     /**

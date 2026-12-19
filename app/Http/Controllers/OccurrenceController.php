@@ -21,9 +21,11 @@ class OccurrenceController extends Controller
 
     public function index(FilterOccurrenceRequest $request): AnonymousResourceCollection
     {
-        return OccurrenceResource::collection(
-            $this->occurrenceService->getAllOccurrences($request->validated())
-        );
+        $filters = $request->validated();
+
+        // meta.counts: the inbox tabs, with the other filters applied (#53).
+        return OccurrenceResource::collection($this->occurrenceService->getAllOccurrences($filters))
+            ->additional(['meta' => ['counts' => $this->occurrenceService->countsByStatus($filters)]]);
     }
 
     public function updateStatus(UpdateOccurrenceRequest $request, Occurrence $occurrence): OccurrenceResource
