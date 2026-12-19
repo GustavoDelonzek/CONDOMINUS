@@ -346,10 +346,23 @@ class OccurrenceService
      * the events in $triggerIds (#16). Called by SendOccurrenceNotification once the
      * provider answers, or right away when there is nothing to send with.
      *
+     * A failure keeps only its code in the timeline (no_recipient,
+     * no_instance, send_failed): the error itself, which may be an
+     * exception's text, goes to the log only (#70).
+     *
      * @param  list<string>  $triggerIds  events the message was about
      */
     public function recordNotification(Occurrence $occurrence, bool $sent, array $triggerIds, ?string $messageLogId = null, ?string $reason = null, ?string $error = null): OccurrenceEvent
     {
+        if (! $sent) {
+            Log::warning('Resident not told of an occurrence update', [
+                'occurrence_id' => $occurrence->id,
+                'message_log_id' => $messageLogId,
+                'reason' => $reason,
+                'error' => $error,
+            ]);
+        }
+
         return $this->record(
             $occurrence,
             $sent ? OccurrenceEventType::NOTIFICATION_SENT : OccurrenceEventType::NOTIFICATION_FAILED,
@@ -358,7 +371,6 @@ class OccurrenceService
                 'events' => $triggerIds,
                 'message_log_id' => $messageLogId,
                 'reason' => $reason,
-                'error' => $error,
             ], fn ($value) => $value !== null),
         );
     }

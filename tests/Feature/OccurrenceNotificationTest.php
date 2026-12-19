@@ -13,6 +13,7 @@ use App\Models\WhatsappInstance;
 use App\Services\WhatsApp\OutgoingMessage;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Log;
 
 /*
 | #16 (occurrences): every public reply and relevant status change tells
@@ -196,20 +197,38 @@ describe('outcome in the timeline', function () {
             ->toBe('no_recipient');
     });
 
-    test('a send that gives up is recorded as notification_failed with the error', function () {
+    test('a send that gives up is recorded as notification_failed, the error only in the log (#70)', function () {
+        Log::spy();
         $message = OutgoingMessage::logged($this->condo->id, $this->resident->id, '5541999998888', 'oi');
         $job = new SendOccurrenceNotification('condo-inst', $message, $this->occurrence->id, ['trigger']);
 
-        $job->failed(new RuntimeException('timeout'));
+        $job->failed(new RuntimeException('timeout at 10.0.0.5 with token abc'));
 
         $event = $this->occurrence->events()->where('type', 'notification_failed')->sole();
         expect(MessageLog::find($message->messageLogId)->status)->toBe(MessageStatus::FAILED)
-            ->and($event->payload)->toMatchArray([
+            ->and($event->payload)->toEqual([
                 'events' => ['trigger'],
                 'message_log_id' => $message->messageLogId,
                 'reason' => 'send_failed',
-                'error' => 'RuntimeException: timeout',
-            ]);
+            ])
+            ->and(json_encode($event->getAttributes()))->not->toContain('10.0.0.5');
+        Log::shouldHaveReceived('warning')
+            ->withArgs(fn ($text, $context) => $text === 'Resident not told of an occurrence update'
+                && $context['reason'] === 'send_failed'
+                && str_contains($context['error'], 'timeout at 10.0.0.5'));
+    });
+
+    test('the timeline endpoint never shows an error text in a notification event (#70)', function () {
+        WhatsappInstance::query()->delete();
+
+        notifyPatch(['status' => 'in_progress'])->assertOk();
+
+        actingAsJwt($this->syndic, ['X-Condo-Id' => $this->condo->id])
+            ->getJson("/api/v1/occurrences/{$this->occurrence->id}/events")
+            ->assertOk()
+            ->assertJsonPath('data.2.type', 'notification_failed')
+            ->assertJsonPath('data.2.payload.reason', 'no_instance')
+            ->assertJsonMissingPath('data.2.payload.error');
     });
 
     test('a permanent provider error is recorded once as notification_failed', function () {

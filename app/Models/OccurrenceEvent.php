@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\OccurrenceActor;
 use App\Enums\OccurrenceEventType;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -50,6 +51,17 @@ class OccurrenceEvent extends Model
         static::updating(function () {
             throw new LogicException('Occurrence events are append-only.');
         });
+    }
+
+    /**
+     * Only what the resident may see (#70): no internal notes, no record
+     * of the notices. Every read of the timeline for a resident uses it.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeVisibleToResident(Builder $query): void
+    {
+        $query->whereIn('type', array_map(fn (OccurrenceEventType $type) => $type->value, OccurrenceEventType::visibleToResident()));
     }
 
     public function occurrence(): BelongsTo
