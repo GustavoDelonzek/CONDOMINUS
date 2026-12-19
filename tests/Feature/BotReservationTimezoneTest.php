@@ -99,11 +99,12 @@ it('rejects a time that does not exist', function () {
 it('shows a reservation protocol in local time', function () {
     $reservation = Reservation::factory()->create([
         'condominium_id' => $this->condo->id,
+        'user_id' => $this->resident->id,
         'start_time' => CarbonImmutable::parse('2026-12-20 17:00', 'UTC'),
         'end_time' => CarbonImmutable::parse('2026-12-20 19:00', 'UTC'),
     ]);
 
-    foreach (['oi', '3', $reservation->id] as $text) {
+    foreach (['oi', '3', $reservation->protocol] as $text) {
         sendFromWhatsApp(RESIDENT_JID, $text, $this->condo, $this->whatsapp);
     }
 

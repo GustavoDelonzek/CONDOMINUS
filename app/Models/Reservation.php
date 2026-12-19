@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasProtocolNumber;
+use App\Support\ProtocolNumber;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +12,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Reservation extends Model
 {
-    use HasFactory, HasUuids, SoftDeletes;
+    use HasFactory, HasProtocolNumber, HasUuids, SoftDeletes;
 
     protected $table = 'reservations';
 
@@ -28,6 +30,11 @@ class Reservation extends Model
         'decided_by',
         'decision_reason',
     ];
+
+    public static function protocolKind(): string
+    {
+        return ProtocolNumber::RESERVATION;
+    }
 
     protected function casts(): array
     {

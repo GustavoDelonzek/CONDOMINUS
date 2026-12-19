@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasProtocolNumber;
+use App\Support\ProtocolNumber;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Occurrence extends Model
 {
-    use HasFactory, HasUuids, SoftDeletes;
+    use HasFactory, HasProtocolNumber, HasUuids, SoftDeletes;
 
     protected $table = 'occurrences';
 
@@ -31,6 +33,11 @@ class Occurrence extends Model
         'resolved_at',
         'closed_at',
     ];
+
+    public static function protocolKind(): string
+    {
+        return ProtocolNumber::OCCURRENCE;
+    }
 
     protected function casts(): array
     {

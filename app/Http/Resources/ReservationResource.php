@@ -16,6 +16,8 @@ class ReservationResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'number' => $this->number,
+            'protocol' => $this->protocol,
             'condominium_id' => $this->condominium_id,
             'common_area_id' => $this->common_area_id,
             'common_area' => $this->whenLoaded('commonArea', fn () => [

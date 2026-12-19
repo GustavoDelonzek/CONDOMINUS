@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\WhatsApp\OutgoingMessage;
 use App\Support\LocalDate;
 use App\Support\Phone;
+use App\Support\ProtocolNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -21,7 +22,6 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Redis;
-use Illuminate\Support\Str;
 
 class ProcessWhatsAppMessage implements ShouldQueue
 {
@@ -258,7 +258,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
                 break;
             case '3':
                 $this->updateStep($phone, self::STEP_PROTOCOL_SEARCH);
-                $this->reply($phone, "*Consultar Protocolo*\nInforme o número do protocolo:", $whatsapp);
+                $this->reply($phone, "*Consultar Protocolo*\nInforme o protocolo (exemplo: OC-42 ou RS-17):", $whatsapp);
                 break;
             case '4':
                 $this->reply($phone, "*Atendimento Humano*\nEstou pausando o bot e avisando nossa equipe. Alguém vai falar com você em breve!", $whatsapp);
@@ -294,7 +294,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
                 'status' => 'open',
             ]);
 
-            $this->reply($phone, "Ocorrência registrada com sucesso!\n*Protocolo:* #{$occurrence->id}\n\nAguarde o retorno da administração.", $whatsapp);
+            $this->reply($phone, "Ocorrência registrada com sucesso!\n*Protocolo:* {$occurrence->protocol}\n\nAguarde o retorno da administração.", $whatsapp);
             $this->askAnythingElse($phone, $whatsapp);
         }
     }
@@ -412,8 +412,8 @@ class ProcessWhatsAppMessage implements ShouldQueue
                     ]);
 
                     $statusMessage = $requiresApproval
-                        ? "Reserva solicitada! Aguardando aprovação do síndico.\n*Protocolo:* #{$reservation->id}\n*Espaço:* {$commonArea->name}"
-                        : "Reserva confirmada!\n*Protocolo:* #{$reservation->id}\n*Espaço:* {$commonArea->name}";
+                        ? "Reserva solicitada! Aguardando aprovação do síndico.\n*Protocolo:* {$reservation->protocol}\n*Espaço:* {$commonArea->name}"
+                        : "Reserva confirmada!\n*Protocolo:* {$reservation->protocol}\n*Espaço:* {$commonArea->name}";
                     $this->reply($phone, $statusMessage, $whatsapp);
                     $this->askAnythingElse($phone, $whatsapp);
                 }
@@ -424,29 +424,45 @@ class ProcessWhatsAppMessage implements ShouldQueue
         }
     }
 
+    /**
+     * Look up a protocol typed by the resident (#35). Only the resident's own
+     * occurrences and reservations in this condominium are found: anyone
+     * else's protocol answers "not found", exactly like one that does not
+     * exist. A bare number ("42") searches both kinds.
+     */
     private function handleProtocolFlow($phone, $text, $session, $whatsapp)
     {
-        $id = str_replace('#', '', trim($text));
-        $occurrence = null;
-        $reservation = null;
+        $parsed = ProtocolNumber::parse($text);
 
-        if (Str::isUuid($id)) {
-            $occurrence = Occurrence::find($id);
-            $reservation = $occurrence ? null : Reservation::find($id);
+        if (! $parsed) {
+            $this->reply($phone, 'Protocolo inválido. Use o formato OC-42 (ocorrência) ou RS-17 (reserva).', $whatsapp);
+
+            return;
         }
 
+        [$kind, $number] = $parsed;
+        $own = fn ($query) => $query
+            ->where('condominium_id', $session['condominium_id'])
+            ->where('user_id', $session['user_id'])
+            ->where('number', $number);
+
+        $occurrence = $kind !== ProtocolNumber::RESERVATION ? $own(Occurrence::query())->first() : null;
+        $reservation = $kind !== ProtocolNumber::OCCURRENCE ? $own(Reservation::query())->first() : null;
+
+        $answers = [];
         if ($occurrence) {
-            $msg = "*Protocolo de Ocorrência #{$id}*\nStatus: {$occurrence->status}\nDescrição: {$occurrence->description}";
+            $msg = "*Ocorrência {$occurrence->protocol}*\nStatus: {$occurrence->status}\nDescrição: {$occurrence->description}";
             if ($occurrence->admin_response) {
                 $msg .= "\nResposta: {$occurrence->admin_response}";
             }
-        } elseif ($reservation) {
-            $msg = "*Protocolo de Reserva #{$id}*\nStatus: {$reservation->status}\nData: ".LocalDate::format($reservation->start_time, $this->timezone());
-        } else {
-            $msg = 'Protocolo não encontrado.';
+            $answers[] = $msg;
+        }
+        if ($reservation) {
+            $answers[] = "*Reserva {$reservation->protocol}*\nStatus: {$reservation->status}\nData: "
+                .LocalDate::format($reservation->start_time, $this->timezone());
         }
 
-        $this->reply($phone, $msg, $whatsapp);
+        $this->reply($phone, $answers === [] ? 'Protocolo não encontrado.' : implode("\n\n", $answers), $whatsapp);
         $this->askAnythingElse($phone, $whatsapp);
     }
 

@@ -10,8 +10,8 @@ return new class extends Migration
     {
         Schema::create('occurrences', function (Blueprint $table) {
             $table->uuid('id')->primary();
-            // Protocolo curto por condomínio, exibido como OC-42 (#35). NOT NULL na #35.
-            $table->unsignedInteger('number')->nullable();
+            // Protocolo curto por condomínio, exibido como OC-42 (#35).
+            $table->unsignedInteger('number');
             $table->foreignUuid('user_id')->constrained()->cascadeOnDelete();
             $table->foreignUuid('condominium_id')->constrained('condominiums')->cascadeOnDelete();
             $table->foreignUuid('unit_id')->constrained()->cascadeOnDelete();

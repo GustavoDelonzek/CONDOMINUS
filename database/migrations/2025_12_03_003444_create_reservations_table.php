@@ -11,8 +11,8 @@ return new class extends Migration
         Schema::create('reservations', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->foreignUuid('condominium_id')->constrained('condominiums')->cascadeOnDelete();
-            // Protocolo curto por condomínio, exibido como RS-17 (#35). NOT NULL na #35.
-            $table->unsignedInteger('number')->nullable();
+            // Protocolo curto por condomínio, exibido como RS-17 (#35).
+            $table->unsignedInteger('number');
             $table->foreignUuid('common_area_id')->constrained()->cascadeOnDelete();
             $table->foreignUuid('unit_id')->constrained()->cascadeOnDelete();
             $table->foreignUuid('user_id')->constrained()->cascadeOnDelete();
