@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\Phone;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -21,7 +22,8 @@ class MessageLogResource extends JsonResource
             'error' => $this->error,
             'content' => $this->content,
             'media_url' => $this->media_url,
-            'phone_number' => $this->phone_number,
+            // Masked (#6): the full number is only in the resident's detail.
+            'phone_masked' => Phone::mask($this->phone_number),
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user->id,
                 'full_name' => $this->user->full_name,

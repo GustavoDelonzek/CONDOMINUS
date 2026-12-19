@@ -197,7 +197,7 @@ it('leaves a log entry when messages without a log row fail', function () {
         ->failed(new RuntimeException('timeout'));
 
     Illuminate\Support\Facades\Log::shouldHaveReceived('error')
-        ->withArgs(fn ($message, $context) => $context['to'] === ['5521900001111'] && $context['error'] === 'timeout');
+        ->withArgs(fn ($message, $context) => $context['to'] === ['+55 21 9****-1111'] && $context['error'] === 'timeout');
 });
 
 it('retries rate limiting instead of failing at once', function () {

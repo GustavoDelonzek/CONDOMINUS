@@ -74,6 +74,21 @@ final class Phone
     }
 
     /**
+     * Mask every phone number found in a free text (#6), for the application
+     * logs: Brazilian numbers with or without "+" (as in a WhatsApp JID,
+     * "5541999998888@s.whatsapp.net") and any other E.164 number with "+".
+     * Digits glued to letters or to a "-" (an id, a UUID) are left alone.
+     */
+    public static function maskInText(string $text): string
+    {
+        return preg_replace_callback(
+            '/(?<![\w+-])(?:\+?55\d{10,11}|\+\d{10,15})(?!\d)/',
+            fn (array $m) => self::mask($m[0]),
+            $text,
+        ) ?? $text;
+    }
+
+    /**
      * Canonical E.164 number from a WhatsApp JID ("554199998888@s.whatsapp.net")
      * or its bare digits. Brazilian mobiles without the ninth digit get it back;
      * landlines (subscriber starting with 2-5) are left alone.

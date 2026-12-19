@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\MessageStatus;
 use App\Services\Reservations\ReservationNotifier;
+use App\Support\Phone;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -39,7 +40,8 @@ class ReservationResource extends JsonResource
             'user' => $this->whenLoaded('user', fn () => $this->user ? [
                 'id' => $this->user->id,
                 'full_name' => $this->user->full_name,
-                'phone_number' => $this->user->phone_number,
+                // Masked (#6): the full number is only in the resident's detail.
+                'phone_masked' => Phone::mask($this->user->phone_number),
             ] : null),
             'start_time' => $this->start_time,
             'end_time' => $this->end_time,

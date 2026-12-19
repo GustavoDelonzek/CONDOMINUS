@@ -3,14 +3,16 @@
 namespace App\Models;
 
 use App\Enums\MessageStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class MessageLog extends Model
 {
-    use HasUuids, SoftDeletes;
+    use HasUuids, MassPrunable, SoftDeletes;
 
     protected $table = 'message_logs';
 
@@ -32,6 +34,19 @@ class MessageLog extends Model
         return [
             'status' => MessageStatus::class,
         ];
+    }
+
+    /**
+     * Retention (#6): messages older than config('privacy.message_log_retention_months')
+     * are deleted for good by the daily model:prune (routes/console.php),
+     * soft-deleted ones included.
+     */
+    public function prunable(): Builder
+    {
+        // At least one month, so a bad setting does not wipe the recent messages.
+        $months = max(1, (int) config('privacy.message_log_retention_months'));
+
+        return static::withTrashed()->where('created_at', '<', now()->subMonths($months));
     }
 
     public function user(): BelongsTo

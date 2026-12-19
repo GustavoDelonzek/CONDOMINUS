@@ -14,3 +14,7 @@ Schedule::command('bot:expire-conversations')->everyFiveMinutes()->withoutOverla
 // past its deadline, and a confirmed one is completed after it ends.
 Schedule::command('reservations:expire-pending')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('reservations:complete')->hourly()->withoutOverlapping();
+
+// Retention (#6): deletes the prunable models, today the bot messages
+// older than config('privacy.message_log_retention_months').
+Schedule::command('model:prune')->daily()->withoutOverlapping();
