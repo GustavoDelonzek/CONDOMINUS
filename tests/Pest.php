@@ -5,6 +5,7 @@ use App\Jobs\ProcessWhatsAppMessage;
 use App\Models\Condominium;
 use App\Models\Membership;
 use App\Models\User;
+use App\Services\WhatsApp\FakeWhatsAppProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 use Tymon\JWTAuth\Facades\JWTAuth;
@@ -60,41 +61,15 @@ function actingAsSyndic(Condominium $condo, ?User $user = null): TestCase
 }
 
 /**
- * WhatsApp provider that records what the bot sends instead of calling the API.
+ * Bind a FakeWhatsAppProvider in the container and return it. Sending jobs
+ * resolve the provider from the container, so they record into this fake.
  */
-function fakeWhatsApp(): WhatsAppProviderInterface
+function fakeWhatsApp(): FakeWhatsAppProvider
 {
-    return new class implements WhatsAppProviderInterface
-    {
-        public array $sent = [];
+    $fake = new FakeWhatsAppProvider;
+    app()->instance(WhatsAppProviderInterface::class, $fake);
 
-        public function extractPayloadData(array $payload): ?array
-        {
-            return null;
-        }
-
-        public function sendMessage(string $instance, string $to, string $text): void
-        {
-            $this->sent[] = ['to' => $to, 'text' => $text];
-        }
-
-        public function createInstance(string $instance): array
-        {
-            return [];
-        }
-
-        public function getConnectionState(string $instance): string
-        {
-            return 'open';
-        }
-
-        public function getQrCode(string $instance): ?string
-        {
-            return null;
-        }
-
-        public function setWebhook(string $instance, string $url): void {}
-    };
+    return $fake;
 }
 
 /**

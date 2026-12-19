@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Contracts\WhatsAppProviderInterface;
+use App\Enums\MessageStatus;
 use App\Models\CommonArea;
 use App\Models\Condominium;
 use App\Models\Membership;
@@ -10,6 +11,7 @@ use App\Models\MessageLog;
 use App\Models\Occurrence;
 use App\Models\Reservation;
 use App\Models\User;
+use App\Services\WhatsApp\OutgoingMessage;
 use App\Support\LocalDate;
 use App\Support\Phone;
 use Carbon\CarbonImmutable;
@@ -30,6 +32,17 @@ class ProcessWhatsAppMessage implements ShouldQueue
     private ?string $currentUserId = null;
 
     private ?string $timezone = null;
+
+    /** @var list<OutgoingMessage> replies to send once this message is handled */
+    private array $outbox = [];
+
+    /**
+     * Not retried: handling the same resident message twice would repeat
+     * its effects (a second occurrence or reservation). Deduplication of
+     * the webhook (#14) comes first. Replies are retried on their own, in
+     * SendWhatsAppMessages.
+     */
+    public int $tries = 1;
 
     const STEP_MAIN_MENU = 'MAIN_MENU';
 
@@ -57,10 +70,26 @@ class ProcessWhatsAppMessage implements ShouldQueue
 
     public function handle(WhatsAppProviderInterface $whatsapp): void
     {
+        try {
+            $this->process($whatsapp);
+        } finally {
+            // Replies leave in one job, in order, even if processing broke
+            // halfway: the resident still gets what was already answered.
+            if ($this->outbox !== []) {
+                SendWhatsAppMessages::dispatch($this->instanceName, $this->outbox)->onQueue('bot');
+                $this->outbox = [];
+            }
+        }
+    }
+
+    private function process(WhatsAppProviderInterface $whatsapp): void
+    {
         $phone = $this->messageData['phone'];
         $text = trim($this->messageData['text']);
 
         if (in_array(strtolower($text), ['0', 'cancelar', 'sair'])) {
+            // Known resident: log the menu sent back like any other reply.
+            $this->currentUserId = $this->getSessionData($phone)['user_id'] ?? null;
             $this->resetSession($phone);
             $this->sendMainMenu($phone, $whatsapp);
 
@@ -129,19 +158,16 @@ class ProcessWhatsAppMessage implements ShouldQueue
         return $this->timezone ??= Condominium::whereKey($this->condominiumId)->value('timezone') ?? 'America/Sao_Paulo';
     }
 
+    /**
+     * Queue a reply. It is sent by SendWhatsAppMessages after this message
+     * is handled (#36). The $whatsapp parameter is kept for the call sites;
+     * the engine rewrite (#43) drops it.
+     */
     private function reply(string $phone, string $text, WhatsAppProviderInterface $whatsapp): void
     {
-        if ($this->currentUserId) {
-            MessageLog::create([
-                'condominium_id' => $this->condominiumId,
-                'user_id' => $this->currentUserId,
-                'phone_number' => $phone,
-                'direction' => 'outbound',
-                'content' => $text,
-            ]);
-        }
-
-        $whatsapp->sendMessage($this->instanceName, $phone, $text);
+        $this->outbox[] = $this->currentUserId
+            ? OutgoingMessage::logged($this->condominiumId, $this->currentUserId, $phone, $text)
+            : new OutgoingMessage($phone, $text);
     }
 
     private function logInbound(string $phone, string $text): void
@@ -155,7 +181,7 @@ class ProcessWhatsAppMessage implements ShouldQueue
             'user_id' => $this->currentUserId,
             'phone_number' => $phone,
             'direction' => 'inbound',
-            'status' => 'received',
+            'status' => MessageStatus::RECEIVED,
             'content' => $text,
         ]);
     }
