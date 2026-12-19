@@ -7,6 +7,8 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Services\Residents\ResidentImporter;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /*
 | #15: CSV import in two steps. The preview checks every line and writes
@@ -125,7 +127,7 @@ test('each line gets its own errors and the commit skips only those', function (
         ->and(User::where('phone_number', '+5511987651004')->exists())->toBeFalse();
 });
 
-test('a phone already in the condominium is ignored, updated or reactivated', function () {
+test('a phone already in the condominium is updated, or gets a new link after leaving', function () {
     $ana = User::factory()->create(['full_name' => 'Ana Teste', 'phone_number' => '+5511987651001']);
     Membership::factory()->resident()->create(['user_id' => $ana->id, 'condominium_id' => $this->condo->id, 'unit_id' => $this->a101->id, 'relationship' => 'tenant']);
     $bruno = User::factory()->create(['full_name' => 'Bruno Teste', 'phone_number' => '+5511987651002']);
@@ -135,20 +137,22 @@ test('a phone already in the condominium is ignored, updated or reactivated', fu
 
     $response->assertJsonPath('data.rows.0.action', 'update')
         ->assertJsonPath('data.rows.0.status', 'warning')
-        ->assertJsonPath('data.rows.1.action', 'reactivate')
+        ->assertJsonPath('data.rows.1.action', 'create')
+        ->assertJsonPath('data.rows.1.messages', ['Já teve cadastro nesta unidade; será criado um novo vínculo.'])
         ->assertJsonPath('data.rows.2.action', 'create');
 
     importAs($this->condo, $this->syndic, 'commit', csvFile(goodCsv()))->assertOk();
 
+    // Same rule as POST /residents: the old link stays as history.
     expect(Membership::where('user_id', $ana->id)->count())->toBe(1)
         ->and(Membership::where('user_id', $ana->id)->value('relationship'))->toBe('owner')
-        ->and($old->fresh()->is_active)->toBeTrue()
-        ->and($old->fresh()->ends_at)->toBeNull()
-        ->and($old->fresh()->relationship)->toBe('tenant')
-        ->and(Membership::where('user_id', $bruno->id)->count())->toBe(1);
+        ->and($old->fresh()->is_active)->toBeFalse()
+        ->and($old->fresh()->ends_at)->not->toBeNull()
+        ->and(Membership::where('user_id', $bruno->id)->where('is_active', true)->value('relationship'))->toBe('tenant')
+        ->and(Membership::where('user_id', $bruno->id)->count())->toBe(2);
 });
 
-test('a person known elsewhere keeps the name and gets a new link', function () {
+test('a person known elsewhere gets a new link with the name typed here', function () {
     $other = Condominium::factory()->create();
     $person = User::factory()->create(['full_name' => 'Nome Original', 'phone_number' => '+5511987651001']);
     Membership::factory()->resident()->create(['user_id' => $person->id, 'condominium_id' => $other->id]);
@@ -156,8 +160,8 @@ test('a person known elsewhere keeps the name and gets a new link', function () 
 
     importAs($this->condo, $this->syndic, 'preview', csvFile("nome;telefone;bloco;unidade\nOutro Nome;11987651001;A;101\n"))
         ->assertJsonPath('data.rows.0.action', 'create')
+        // Nothing tells that the phone has another name elsewhere.
         ->assertJsonPath('data.rows.0.messages', [
-            'Telefone já cadastrado com outro nome; o nome atual será mantido.',
             'Este telefone já está em outra unidade; será criado mais um vínculo.',
         ]);
 
@@ -165,6 +169,49 @@ test('a person known elsewhere keeps the name and gets a new link', function () 
 
     expect($person->fresh()->full_name)->toBe('Nome Original')
         ->and(Membership::where('user_id', $person->id)->count())->toBe(3);
+
+    actingAsJwt($this->syndic, ['X-Condo-Id' => $this->condo->id])
+        ->getJson('/api/v1/residents?unit_id='.$this->a101->id)
+        ->assertJsonPath('data.0.full_name', 'Outro Nome');
+});
+
+test('a deleted person is not brought back by an import', function () {
+    User::factory()->create(['phone_number' => '+5511987651001'])->delete();
+
+    importAs($this->condo, $this->syndic, 'commit', csvFile("nome;telefone;bloco;unidade\nAna;11987651001;A;101\n"))
+        ->assertOk()
+        ->assertJsonPath('data.rows.0.status', 'error')
+        ->assertJsonPath('data.rows.0.messages', ['Este telefone não pode ser usado neste cadastro.']);
+
+    expect(User::withTrashed()->where('phone_number', '+5511987651001')->first()->trashed())->toBeTrue();
+});
+
+test('a landline is accepted with a warning', function () {
+    importAs($this->condo, $this->syndic, 'preview', csvFile("nome;telefone;bloco;unidade\nFixo;(11) 3333-4444;A;101\n"))
+        ->assertJsonPath('data.rows.0.status', 'warning')
+        ->assertJsonPath('data.rows.0.action', 'create')
+        ->assertJsonPath('data.rows.0.messages', ['Este número não parece ser de celular. Confira se ele tem WhatsApp.']);
+});
+
+test('a link saved meanwhile makes the commit a 422, with nothing applied', function () {
+    // Simulates a POST /residents between the check and the write.
+    Membership::created(function (Membership $membership) {
+        static $once = false;
+        if (! $once && $membership->display_name === 'Ana Teste') {
+            $once = true;
+            DB::table('memberships')->insert([
+                'id' => (string) Str::uuid(), 'user_id' => $membership->user_id, 'condominium_id' => $membership->condominium_id,
+                'unit_id' => $membership->unit_id, 'role' => 'resident', 'is_active' => true,
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    });
+
+    importAs($this->condo, $this->syndic, 'commit', csvFile(goodCsv()))
+        ->assertUnprocessable()
+        ->assertJsonPath('errors.file.0', 'Os cadastros mudaram durante a importação. Envie o arquivo de novo.');
+
+    expect(Membership::where('role', 'resident')->count())->toBe(0);
 });
 
 test('the import touches only the condominium of the session', function () {

@@ -113,7 +113,7 @@ test('an invalid phone or role is rejected', function () {
     ])->assertUnprocessable()->assertJsonValidationErrors('role');
 });
 
-test('a phone already registered reuses the person and keeps the name', function () {
+test('a phone known elsewhere reuses the person but shows the name typed here', function () {
     $existing = User::factory()->create(['full_name' => 'Nome Original', 'phone_number' => '+5511987650005']);
     $otherCondo = Condominium::factory()->create();
     Membership::factory()->resident()->create(['user_id' => $existing->id, 'condominium_id' => $otherCondo->id]);
@@ -124,10 +124,13 @@ test('a phone already registered reuses the person and keeps the name', function
         'unit_id' => $this->unit->id,
     ])->assertCreated()
         ->assertJsonPath('data.user_id', $existing->id)
-        ->assertJsonPath('data.full_name', 'Nome Original')
-        ->assertJsonPath('meta.user_already_existed', true);
+        ->assertJsonPath('data.full_name', 'Outro Nome')
+        // Known only in another condominium: not told.
+        ->assertJsonPath('meta.user_already_existed', false)
+        ->assertJsonPath('meta.notice', null);
 
-    expect(User::where('phone_number', '+5511987650005')->count())->toBe(1);
+    expect(User::where('phone_number', '+5511987650005')->count())->toBe(1)
+        ->and($existing->fresh()->full_name)->toBe('Nome Original');
 });
 
 test('the same person cannot be registered twice in the same unit', function () {
@@ -203,7 +206,8 @@ test('the detail shows the full phone', function () {
 });
 
 test('the syndic edits name, phone, unit and relationship', function () {
-    $membership = residentOf($this->condo, $this->unit, ['wa_jid' => '5511900000000@s.whatsapp.net']);
+    // A resident only (no panel login): this condominium owns name and phone.
+    $membership = residentOf($this->condo, $this->unit, ['wa_jid' => '5511900000000@s.whatsapp.net', 'email' => null, 'password' => null]);
     $other = Unit::factory()->create(['condominium_id' => $this->condo->id, 'block_id' => $this->block->id, 'number' => '303']);
 
     asSyndicOf($this->condo, $this->syndic)->patchJson('/api/v1/residents/'.$membership->id, [
@@ -221,29 +225,73 @@ test('the syndic edits name, phone, unit and relationship', function () {
     expect($membership->user->fresh()->wa_jid)->toBeNull();
 });
 
-test('name and phone of a person known by another condominium are not edited', function () {
-    $membership = residentOf($this->condo, $this->unit, ['full_name' => 'Compartilhada']);
+test('a person known by another condominium gets the name only here, and keeps the phone', function () {
+    $membership = residentOf($this->condo, $this->unit, ['full_name' => 'Compartilhada', 'email' => null, 'password' => null]);
     Membership::factory()->resident()->create(['user_id' => $membership->user_id, 'condominium_id' => Condominium::factory()->create()->id]);
 
     asSyndicOf($this->condo, $this->syndic)->patchJson('/api/v1/residents/'.$membership->id, ['full_name' => 'Trocado'])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors('full_name');
-
-    // Sending the same name is not a change.
-    asSyndicOf($this->condo, $this->syndic)->patchJson('/api/v1/residents/'.$membership->id, ['full_name' => 'Compartilhada', 'relationship' => 'dependent'])
         ->assertOk()
-        ->assertJsonPath('data.relationship', 'dependent');
+        ->assertJsonPath('data.full_name', 'Trocado');
 
-    expect($membership->user->fresh()->full_name)->toBe('Compartilhada');
+    asSyndicOf($this->condo, $this->syndic)->patchJson('/api/v1/residents/'.$membership->id, ['phone' => '11987650099'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('phone');
+
+    expect($membership->user->fresh()->full_name)->toBe('Compartilhada')
+        ->and($membership->fresh()->display_name)->toBe('Trocado');
+});
+
+test('name and phone of a person who logs in to the panel are not edited', function (string $kind) {
+    $membership = residentOf($this->condo, $this->unit, ['full_name' => 'Gestora', 'phone_number' => '+5511987650088', 'email' => null, 'password' => null]);
+    $user = $membership->user;
+
+    match ($kind) {
+        'credentials' => $user->update(['email' => 'gestora@example.test', 'password' => 'secret-fake']),
+        'super admin' => $user->forceFill(['is_super_admin' => true])->save(),
+        'syndic here' => Membership::factory()->syndic()->create(['user_id' => $user->id, 'condominium_id' => $this->condo->id]),
+    };
+
+    asSyndicOf($this->condo, $this->syndic)->patchJson('/api/v1/residents/'.$membership->id, ['full_name' => 'Outra', 'phone' => '11987650077'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('phone');
+
+    asSyndicOf($this->condo, $this->syndic)->patchJson('/api/v1/residents/'.$membership->id, ['full_name' => 'Outra'])
+        ->assertOk()
+        ->assertJsonPath('data.full_name', 'Outra');
+
+    expect($user->fresh()->full_name)->toBe('Gestora')
+        ->and($user->fresh()->phone_number)->toBe('+5511987650088');
+})->with(['credentials', 'super admin', 'syndic here']);
+
+test('a deleted person is not brought back by typing the phone', function () {
+    User::factory()->create(['phone_number' => '+5511987650066'])->delete();
+
+    asSyndicOf($this->condo, $this->syndic)->postJson('/api/v1/residents', [
+        'full_name' => 'Volta',
+        'phone' => '11987650066',
+        'unit_id' => $this->unit->id,
+    ])->assertUnprocessable()
+        ->assertJsonPath('errors.phone.0', 'Este telefone não pode ser usado neste cadastro.');
+
+    expect(User::withTrashed()->where('phone_number', '+5511987650066')->first()->trashed())->toBeTrue();
+});
+
+test('a landline is registered with a warning', function () {
+    asSyndicOf($this->condo, $this->syndic)->postJson('/api/v1/residents', [
+        'full_name' => 'Fixo',
+        'phone' => '(11) 3333-4444',
+        'unit_id' => $this->unit->id,
+    ])->assertCreated()
+        ->assertJsonPath('meta.phone_warning', 'Este número não parece ser de celular. Confira se ele tem WhatsApp.');
 });
 
 test('a phone of another person cannot be taken', function () {
-    $membership = residentOf($this->condo, $this->unit);
+    $membership = residentOf($this->condo, $this->unit, ['email' => null, 'password' => null]);
     User::factory()->create(['phone_number' => '+5511987650007']);
 
     asSyndicOf($this->condo, $this->syndic)->patchJson('/api/v1/residents/'.$membership->id, ['phone' => '11987650007'])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors('phone');
+        ->assertJsonPath('errors.phone.0', 'Este telefone não pode ser usado neste cadastro.');
 });
 
 test('deactivating keeps the row and reactivating clears the end date', function () {
@@ -337,4 +385,12 @@ test('a syndic registered as resident of a unit keeps the panel', function () {
     asSyndicOf($this->condo, $user)->getJson('/api/v1/residents')
         ->assertOk()
         ->assertJsonPath('meta.total', 1);
+
+    // /me gives one membership per condominium, the syndic one, as the
+    // panel picks the membership of the selected condominium by id.
+    actingAsJwt($user)->getJson('/api/v1/me')
+        ->assertOk()
+        ->assertJsonCount(1, 'data.memberships')
+        ->assertJsonPath('data.memberships.0.role', 'syndic')
+        ->assertJsonPath('data.memberships.0.condominium.id', $this->condo->id);
 });

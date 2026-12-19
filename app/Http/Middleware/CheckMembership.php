@@ -26,7 +26,7 @@ class CheckMembership
             ->where('is_active', true)
             // A syndic may also be registered as a resident of a unit (#15):
             // the panel uses the management link.
-            ->orderByRaw("CASE role WHEN 'syndic' THEN 0 WHEN 'company_admin' THEN 1 ELSE 2 END")
+            ->managementFirst()
             ->first();
 
         if (! $membership) {

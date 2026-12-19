@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use libphonenumber\PhoneNumberType;
 use Propaganistas\LaravelPhone\PhoneNumber;
 use Throwable;
 
@@ -30,6 +31,22 @@ final class Phone
             return $phone->isValid() ? $phone->formatE164() : null;
         } catch (Throwable) {
             return null;
+        }
+    }
+
+    /**
+     * Whether a valid number may be a mobile (#15). A landline is accepted
+     * (WhatsApp Business works on one), but the syndic gets a warning.
+     */
+    public static function isMobile(string $e164): bool
+    {
+        try {
+            return in_array((new PhoneNumber($e164))->getType(), [
+                PhoneNumberType::MOBILE,
+                PhoneNumberType::FIXED_LINE_OR_MOBILE,
+            ], true);
+        } catch (Throwable) {
+            return false;
         }
     }
 

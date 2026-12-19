@@ -10,6 +10,7 @@ use App\Http\Resources\ResidentResource;
 use App\Http\Services\ResidentService;
 use App\Models\Membership;
 use App\Services\Residents\ResidentImporter;
+use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -38,10 +39,13 @@ class ResidentController extends Controller
     {
         [$membership, $userExisted] = $this->residentService->create($request->validated());
 
+        // user_already_existed: the person already had a link in this
+        // condominium. Whether the phone is known elsewhere is not told.
         return ResidentResource::make($membership)->withFullPhone()
             ->additional(['meta' => [
                 'user_already_existed' => $userExisted,
-                'notice' => $userExisted ? 'Pessoa já cadastrada: o vínculo foi criado e o nome existente foi mantido.' : null,
+                'notice' => $userExisted ? 'Esta pessoa já tinha cadastro neste condomínio: foi criado mais um vínculo.' : null,
+                'phone_warning' => Phone::isMobile($membership->user->phone_number) ? null : ResidentService::NOT_MOBILE,
             ]])
             ->response()
             ->setStatusCode(201);

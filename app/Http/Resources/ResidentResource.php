@@ -30,7 +30,8 @@ class ResidentResource extends JsonResource
         return [
             'id' => $this->id,
             'user_id' => $this->user_id,
-            'full_name' => $this->whenLoaded('user', fn () => $this->user?->full_name),
+            // The name this condominium gave; never the one of another (#15).
+            'full_name' => $this->whenLoaded('user', fn () => $this->resource->displayName()),
             'phone_masked' => $this->whenLoaded('user', fn () => Phone::mask($this->user?->phone_number)),
             'phone_number' => $this->when($this->fullPhone && $this->relationLoaded('user'), fn () => $this->user?->phone_number),
             'role' => $this->role,

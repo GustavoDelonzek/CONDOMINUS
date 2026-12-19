@@ -19,10 +19,11 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * Residents and porters of a condominium, registered by the syndic (#15).
  *
  * A "resident" here is a membership: the person (User) is global, found by
- * the E.164 phone, and may live in other units or condominiums. So the
- * syndic edits the link freely, but the name and phone of the person only
- * when no other condominium knows them; an existing person keeps the name
- * already registered. Deactivating keeps the row (with ends_at) as history.
+ * the E.164 phone, and may live in other units or condominiums. The name the
+ * syndic types goes in the membership (display_name), so a condominium never
+ * sees the name another one gave. The phone and the person's own name are
+ * edited only for someone who is just a resident or porter here. Deactivating
+ * keeps the row (with ends_at) as history; coming back makes a new row.
  */
 class ResidentService
 {
@@ -38,6 +39,13 @@ class ResidentService
 
     public const ALREADY_LINKED = 'Esta pessoa já tem um cadastro ativo nesta unidade.';
 
+    public const PHONE_UNAVAILABLE = 'Este telefone não pode ser usado neste cadastro.';
+
+    public const NOT_MOBILE = 'Este número não parece ser de celular. Confira se ele tem WhatsApp.';
+
+    /** The name shown for a membership: the condominium's, else the person's. */
+    private const NAME_SQL = 'COALESCE(memberships.display_name, (SELECT users.full_name FROM users WHERE users.id = memberships.user_id))';
+
     public function getAll(array $filters): LengthAwarePaginator
     {
         $query = $this->filteredQuery($filters)->with(['user', 'unit.block']);
@@ -47,7 +55,7 @@ class ResidentService
         }
 
         return $query
-            ->orderBy(User::select('full_name')->whereColumn('users.id', 'memberships.user_id'))
+            ->orderByRaw(self::NAME_SQL)
             ->orderBy('memberships.id')
             ->paginate((int) data_get($filters, 'per_page', 15));
     }
@@ -79,7 +87,8 @@ class ResidentService
 
     /**
      * Register a person in the condominium. Returns the membership and
-     * whether the phone already belonged to someone (whose name is kept).
+     * whether the person already had a link in this condominium (another
+     * unit, or as porter). Whether the phone is known elsewhere is not told.
      *
      * @return array{0: Membership, 1: bool}
      */
@@ -92,12 +101,14 @@ class ResidentService
 
         try {
             [$membership, $existed] = DB::transaction(function () use ($data, $condominiumId, $phone, $role, $isResident) {
-                [$user, $existed] = $this->findOrCreateUser($phone, $data['full_name']);
+                $user = $this->findOrCreateUser($phone, $data['full_name']);
                 $unitId = $isResident ? $data['unit_id'] : null;
 
                 if ($this->activeLink($user->id, $condominiumId, $unitId)) {
                     throw ValidationException::withMessages(['phone' => self::ALREADY_LINKED]);
                 }
+
+                $existed = Membership::where('user_id', $user->id)->where('condominium_id', $condominiumId)->exists();
 
                 $membership = Membership::create([
                     'user_id' => $user->id,
@@ -105,6 +116,7 @@ class ResidentService
                     'unit_id' => $unitId,
                     'role' => $role,
                     'relationship' => $isResident ? ($data['relationship'] ?? null) : null,
+                    'display_name' => $data['full_name'],
                     'is_active' => true,
                     'starts_at' => now(),
                 ]);
@@ -167,29 +179,45 @@ class ResidentService
     }
 
     /**
-     * The person with this phone, or a new one with this name.
-     *
-     * @return array{0: User, 1: bool} the user and whether it already existed
+     * The person with this phone, or a new one with this name. A deleted
+     * person is not brought back by typing the phone (a future erasure,
+     * #6, would be undone): 422.
      */
-    public function findOrCreateUser(string $phone, string $fullName): array
+    public function findOrCreateUser(string $phone, string $fullName): User
     {
         $user = User::withTrashed()->where('phone_number', $phone)->first();
 
-        if ($user) {
-            if ($user->trashed()) {
-                $user->restore();
-            }
+        if ($user?->trashed()) {
+            throw ValidationException::withMessages(['phone' => self::PHONE_UNAVAILABLE]);
+        }
 
+        if ($user) {
             if (blank($user->full_name)) {
                 $user->update(['full_name' => $fullName]);
             }
 
-            return [$user, true];
+            return $user;
         }
 
-        $user = User::createOrFirst(['phone_number' => $phone], ['full_name' => $fullName]);
+        return User::createOrFirst(['phone_number' => $phone], ['full_name' => $fullName]);
+    }
 
-        return [$user, ! $user->wasRecentlyCreated];
+    /**
+     * Whether this condominium may change the person's own name and phone:
+     * only someone who is just a resident or porter here. Not a person
+     * known by another condominium, nor one who logs in to the panel
+     * (credentials, super admin, a management link).
+     */
+    public function ownsPerson(User $user, string $condominiumId): bool
+    {
+        if ($user->is_super_admin || filled($user->email) || filled($user->password)) {
+            return false;
+        }
+
+        return ! Membership::where('user_id', $user->id)
+            ->where(fn (Builder $query) => $query->where('condominium_id', '!=', $condominiumId)
+                ->orWhereNotIn('role', self::ROLES))
+            ->exists();
     }
 
     /**
@@ -207,42 +235,40 @@ class ResidentService
     }
 
     /**
-     * Name and phone belong to the person, shared by every condominium that
-     * knows them: only changed when this condominium is the only one.
+     * The name is the condominium's (display_name) and always editable; it
+     * also goes to the person when this condominium owns them. The phone
+     * identifies the person in the bot, so it changes only then.
      */
     private function updatePerson(Membership $resident, array $data, ?string $phone): void
     {
         $user = User::whereKey($resident->user_id)->lockForUpdate()->firstOrFail();
+        $owns = $this->ownsPerson($user, $resident->condominium_id);
         $changes = [];
 
-        if (array_key_exists('full_name', $data) && $data['full_name'] !== $user->full_name) {
-            $changes['full_name'] = $data['full_name'];
+        if (array_key_exists('full_name', $data) && $data['full_name'] !== $resident->displayName()) {
+            $resident->update(['display_name' => $data['full_name']]);
+
+            if ($owns) {
+                $changes['full_name'] = $data['full_name'];
+            }
         }
 
         if ($phone !== null && $phone !== $user->phone_number) {
+            if (! $owns) {
+                throw ValidationException::withMessages(['phone' => 'O telefone desta pessoa não pode ser alterado por este condomínio.']);
+            }
+
             if (User::withTrashed()->where('phone_number', $phone)->exists()) {
-                throw ValidationException::withMessages(['phone' => 'Este telefone já está cadastrado para outra pessoa.']);
+                throw ValidationException::withMessages(['phone' => self::PHONE_UNAVAILABLE]);
             }
 
             // The WhatsApp ids were of the old number (#38).
             $changes += ['phone_number' => $phone, 'wa_jid' => null, 'chat_lid' => null];
         }
 
-        if ($changes === []) {
-            return;
+        if ($changes !== []) {
+            $user->update($changes);
         }
-
-        $sharedWithOtherCondominium = Membership::where('user_id', $user->id)
-            ->where('condominium_id', '!=', $resident->condominium_id)
-            ->exists();
-
-        if ($sharedWithOtherCondominium) {
-            throw ValidationException::withMessages([
-                array_key_exists('full_name', $changes) ? 'full_name' : 'phone' => 'O nome e o telefone desta pessoa não podem ser alterados por este condomínio.',
-            ]);
-        }
-
-        $user->update($changes);
     }
 
     private function updateLink(Membership $resident, array $data): void
@@ -324,7 +350,7 @@ class ResidentService
             $like = ListingFilters::contains($search);
 
             $query->where(function (Builder $query) use ($like) {
-                $query->whereHas('user', fn (Builder $user) => $user->where('full_name', 'ilike', $like))
+                $query->whereRaw(self::NAME_SQL.' ilike ?', [$like])
                     ->orWhereHas('unit', fn (Builder $unit) => $unit->where('number', 'ilike', $like)
                         ->orWhereHas('block', fn (Builder $block) => $block->where('name', 'ilike', $like)));
             });

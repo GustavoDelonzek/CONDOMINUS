@@ -41,11 +41,15 @@ class AuthService
         /** @var User $user */
         $user = auth('api')->user();
 
-        return $user->load([
-            'memberships' => fn ($query) => $query->where('is_active', true),
+        $user->load([
+            'memberships' => fn ($query) => $query->where('is_active', true)->managementFirst(),
             'memberships.condominium',
             'memberships.unit',
         ]);
+
+        // One membership per condominium, the one CheckMembership uses: a
+        // syndic who is also a resident there gets the syndic link (#15).
+        return $user->setRelation('memberships', $user->memberships->unique('condominium_id')->values());
     }
 
     public function registerUser(array $data): User

@@ -10,6 +10,7 @@ use App\Models\Membership;
 use App\Models\Unit;
 use App\Models\User;
 use App\Support\Phone;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -62,21 +63,31 @@ class ResidentImporter
     {
         $records = $this->read($file);
 
-        $rows = DB::transaction(function () use ($records, $condominiumId) {
-            Condominium::whereKey($condominiumId)->lockForUpdate()->first();
-
-            $rows = $this->plan($records, $condominiumId);
-
-            foreach ($rows as $row) {
-                if ($row['status'] !== 'error') {
-                    $this->apply($row, $condominiumId);
-                }
-            }
-
-            return $rows;
-        });
+        try {
+            $rows = DB::transaction(fn () => $this->commitRecords($records, $condominiumId));
+        } catch (UniqueConstraintViolationException) {
+            // A resident saved in the panel between the check and the write
+            // (POST /residents does not lock the condominium). Nothing was
+            // applied; the commit is idempotent, so sending again is safe.
+            throw ValidationException::withMessages(['file' => 'Os cadastros mudaram durante a importação. Envie o arquivo de novo.']);
+        }
 
         return $this->report($rows, applied: true);
+    }
+
+    private function commitRecords(array $records, string $condominiumId): array
+    {
+        Condominium::whereKey($condominiumId)->lockForUpdate()->first();
+
+        $rows = $this->plan($records, $condominiumId);
+
+        foreach ($rows as $row) {
+            if ($row['status'] !== 'error') {
+                $this->apply($row, $condominiumId);
+            }
+        }
+
+        return $rows;
     }
 
     /**
@@ -169,7 +180,7 @@ class ResidentImporter
 
     /**
      * Check each line and decide what it does: create, update (the
-     * relationship), reactivate, ignore, or nothing (error).
+     * relationship), ignore, or nothing (error).
      */
     private function plan(array $records, string $condominiumId): array
     {
@@ -261,9 +272,13 @@ class ResidentImporter
             ? Membership::where('user_id', $user->id)->where('condominium_id', $condominiumId)->get()
             : collect();
 
+        if ($user?->trashed()) {
+            // Not brought back by an import (#6): see ResidentService::findOrCreateUser().
+            return ['status' => 'error', 'messages' => [ResidentService::PHONE_UNAVAILABLE]] + $row;
+        }
+
         $active = $links->first(fn (Membership $m) => $m->is_active && $m->unit_id === $unit->id);
-        $inactive = $links->filter(fn (Membership $m) => ! $m->is_active && $m->unit_id === $unit->id && $m->role === EnumRoleUser::RESIDENT->value)
-            ->sortByDesc('updated_at')->first();
+        $hadLinkHere = $links->contains(fn (Membership $m) => ! $m->is_active && $m->unit_id === $unit->id);
 
         if ($active) {
             $plan['membership_id'] = $active->id;
@@ -275,20 +290,22 @@ class ResidentImporter
                 $action = 'ignore';
                 $messages[] = 'Já cadastrado nesta unidade; nada muda.';
             }
-        } elseif ($inactive) {
-            $action = 'reactivate';
-            $plan['membership_id'] = $inactive->id;
-            $messages[] = 'Cadastro inativo nesta unidade; será reativado.';
         } else {
+            // As in the panel, someone coming back gets a new row; the
+            // inactive one stays as history with its dates.
             $action = 'create';
 
-            if ($user && $user->full_name && Str::lower(trim($user->full_name)) !== Str::lower($row['data']['nome'])) {
-                $messages[] = 'Telefone já cadastrado com outro nome; o nome atual será mantido.';
+            if ($hadLinkHere) {
+                $messages[] = 'Já teve cadastro nesta unidade; será criado um novo vínculo.';
             }
 
             if ($links->contains(fn (Membership $m) => $m->is_active && $m->unit_id !== $unit->id)) {
                 $messages[] = 'Este telefone já está em outra unidade; será criado mais um vínculo.';
             }
+        }
+
+        if (! Phone::isMobile($phone)) {
+            $messages[] = ResidentService::NOT_MOBILE;
         }
 
         return [
@@ -305,20 +322,16 @@ class ResidentImporter
 
         match ($row['action']) {
             'create' => Membership::create([
-                'user_id' => $this->residents->findOrCreateUser($plan['phone'], $row['data']['nome'])[0]->id,
+                'user_id' => $this->residents->findOrCreateUser($plan['phone'], $row['data']['nome'])->id,
                 'condominium_id' => $condominiumId,
                 'unit_id' => $plan['unit_id'],
                 'role' => EnumRoleUser::RESIDENT->value,
                 'relationship' => $plan['relationship'],
+                'display_name' => $row['data']['nome'],
                 'is_active' => true,
                 'starts_at' => now(),
             ]),
             'update' => Membership::whereKey($plan['membership_id'])->update(['relationship' => $plan['relationship']]),
-            // An empty "vinculo" keeps the relationship the link had.
-            'reactivate' => Membership::whereKey($plan['membership_id'])->update(
-                ['is_active' => true, 'ends_at' => null]
-                + ($plan['relationship'] ? ['relationship' => $plan['relationship']] : []),
-            ),
             default => null,
         };
     }
@@ -344,7 +357,6 @@ class ResidentImporter
                 'error' => $count('status', 'error'),
                 'create' => $count('action', 'create'),
                 'update' => $count('action', 'update'),
-                'reactivate' => $count('action', 'reactivate'),
                 'ignore' => $count('action', 'ignore'),
             ],
             'rows' => $rows,
