@@ -99,10 +99,10 @@ class SyndicMessageHandler implements StateHandler
             'status' => 'open',
         ]));
 
-        // Honest about who was told: without a syndic to message, the
-        // request still waits in the panel.
+        // Honest about who will be told: the notice is only queued, and
+        // without a syndic to message the request still waits in the panel.
         $told = $this->occurrences->notifySyndics($occurrence) > 0
-            ? 'O síndico foi avisado e responderá por aqui.'
+            ? 'O síndico será avisado e responderá por aqui.'
             : 'O síndico verá seu pedido no painel e responderá por aqui.';
 
         return Transition::reply(

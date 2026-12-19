@@ -186,7 +186,7 @@ describe('"Falar com o síndico" (#12)', function () {
 
         $toElisa = collect(syndicTestSentTo('5541955554444'))->pluck('text')->all();
         expect($toElisa[count($toElisa) - 2])->toBe(
-            "Registramos seu pedido *OC-1*.\nO síndico foi avisado e responderá por aqui.\nStatus: Aberta"
+            "Registramos seu pedido *OC-1*.\nO síndico será avisado e responderá por aqui.\nStatus: Aberta"
         )
             ->and(syndicTestSentTo('5541933332222')[0]['text'])
             ->toStartWith('*Nova mensagem ao síndico OC-1*')
@@ -202,7 +202,7 @@ describe('"Falar com o síndico" (#12)', function () {
         expect(collect(syndicTestSentTo('5541955554444'))->pluck('text')->implode("\n"))
             ->toContain('Registramos seu pedido *OC-1*.')
             ->toContain('O síndico verá seu pedido no painel e responderá por aqui.')
-            ->not->toContain('foi avisado');
+            ->not->toContain('será avisado');
     });
 
     it('goes back to the message from the confirmation, and cancels', function () {
@@ -251,8 +251,30 @@ describe('"Falar com o síndico" (#12)', function () {
         sendFromWhatsApp('5541922221111@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
         sendFromWhatsApp('5541922221111@s.whatsapp.net', '4', $this->condo, $this->whatsapp);
 
-        expect($this->whatsapp->texts()[1])->toContain('exclusiva para moradores')
+        expect($this->whatsapp->texts()[1])
+            ->toBe('Falar com o síndico está disponível só para moradores vinculados a uma unidade.')
             ->and(Occurrence::count())->toBe(0);
+
+        sendFromWhatsApp('5541922221111@s.whatsapp.net', 'sindico', $this->condo, $this->whatsapp);
+
+        expect($this->whatsapp->texts())->toContain('Falar com o síndico está disponível só para moradores vinculados a uma unidade.')
+            ->and(Occurrence::count())->toBe(0);
+    });
+
+    it('does not tell a syndic of their own message', function () {
+        // Elisa is also a syndic, the only other one opted out.
+        Membership::where('role', 'syndic')->update(['notify_new_occurrences' => false]);
+        Membership::factory()->syndic()->create([
+            'user_id' => $this->elisa->id,
+            'condominium_id' => $this->condo->id,
+        ]);
+
+        elisaSays('oi', '4', 'Pedido da própria síndica', '1');
+
+        expect(collect(syndicTestSentTo('5541955554444'))->pluck('text')->implode("\n"))
+            ->toContain('Registramos seu pedido *OC-1*.')
+            ->toContain('O síndico verá seu pedido no painel e responderá por aqui.')
+            ->not->toContain('Nova mensagem ao síndico');
     });
 });
 

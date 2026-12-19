@@ -55,7 +55,7 @@ class MenuHandler implements StateHandler
     public static function syndicMessage(BotConversation $conversation): Transition
     {
         if (! $conversation->unit_id) {
-            return self::residentsOnly('ocorrências');
+            return self::syndicMessageResidentsOnly();
         }
 
         return Transition::reply(SyndicMessageHandler::PROMPT)
@@ -100,6 +100,15 @@ class MenuHandler implements StateHandler
     {
         return Transition::reply(
             "Essa opção é exclusiva para moradores vinculados a uma unidade. Como síndico, use o painel administrativo para gerenciar {$what}.",
+            Messages::MENU,
+        );
+    }
+
+    /** "Falar com o síndico" without a unit, e.g. a porter: not about the panel. */
+    public static function syndicMessageResidentsOnly(): Transition
+    {
+        return Transition::reply(
+            'Falar com o síndico está disponível só para moradores vinculados a uma unidade.',
             Messages::MENU,
         );
     }

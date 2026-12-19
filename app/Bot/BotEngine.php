@@ -213,7 +213,7 @@ class BotEngine
     {
         // Only for a unit (occurrences need one): back to the menu, cancelling a task.
         if (! $conversation->unit_id) {
-            $transition = MenuHandler::residentsOnly('ocorrências');
+            $transition = MenuHandler::syndicMessageResidentsOnly();
 
             return $conversation->flow === null
                 ? $transition->to(BotState::MENU, [])

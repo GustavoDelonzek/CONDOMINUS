@@ -327,7 +327,9 @@ class OccurrenceService
      */
     public function notifySyndics(Occurrence $occurrence): int
     {
+        // The author is not told of their own occurrence (a syndic who is also a resident).
         $syndics = User::whereNotNull('phone_number')
+            ->whereKeyNot($occurrence->user_id)
             ->whereHas('memberships', fn ($query) => $query
                 ->where('condominium_id', $occurrence->condominium_id)
                 ->where('role', EnumRoleUser::SYNDIC->value)
