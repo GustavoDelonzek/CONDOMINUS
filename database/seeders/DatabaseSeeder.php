@@ -26,6 +26,7 @@ class DatabaseSeeder extends Seeder
     use WithoutModelEvents;
 
     private const DEFAULT_PASSWORD = 'password123';
+
     private const QA_PASSWORD = 'senha123';
 
     public function run(): void
@@ -485,14 +486,20 @@ class DatabaseSeeder extends Seeder
         string $password,
         bool $isSuperAdmin = false
     ): User {
-        return User::firstOrCreate(
+        $user = User::firstOrCreate(
             ['email' => $email],
             [
                 'full_name' => $fullName,
                 'phone_number' => $phone,
                 'password' => password_hash($password, PASSWORD_DEFAULT),
-                'is_super_admin' => $isSuperAdmin,
             ]
         );
+
+        // is_super_admin is not mass assignable (#7).
+        if ((bool) $user->is_super_admin !== $isSuperAdmin) {
+            $user->forceFill(['is_super_admin' => $isSuperAdmin])->save();
+        }
+
+        return $user;
     }
 }

@@ -8,9 +8,13 @@ use Illuminate\Validation\Rules\Password;
 
 class CreateUserRequest extends FormRequest
 {
+    /**
+     * Only platform super admins may create users here. Resident
+     * registration by the syndic is handled by /residents (#15).
+     */
     public function authorize(): bool
     {
-        return true;
+        return (bool) $this->user()?->is_super_admin;
     }
 
     public function rules(): array
@@ -28,10 +32,16 @@ class CreateUserRequest extends FormRequest
                     ->letters()
                     ->numbers()
                     ->symbols(),
-                'confirmed'
+                'confirmed',
             ],
             'role' => ['required', 'string', 'in:company_admin,syndic,resident'],
-            'unit_id' => ['uuid', Rule::requiredIf(fn () => $this->role === 'resident' && $this->filled('condominium_id')), 'exists:units,id'],
+            'condominium_id' => ['required', 'uuid', 'exists:condominiums,id'],
+            'unit_id' => [
+                'nullable',
+                Rule::requiredIf(fn () => $this->input('role') === 'resident'),
+                'uuid',
+                Rule::exists('units', 'id')->where('condominium_id', $this->input('condominium_id')),
+            ],
         ];
     }
 }

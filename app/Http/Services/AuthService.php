@@ -16,10 +16,10 @@ class AuthService
     {
         $token = auth('api')->attempt([
             'email' => $data['email'],
-            'password' => $data['password']
+            'password' => $data['password'],
         ]);
 
-        if (!$token) {
+        if (! $token) {
             throw ValidationException::withMessages([
                 'email' => ['The provided credentials are incorrect.'],
             ]);
@@ -57,8 +57,12 @@ class AuthService
                 $data
             );
 
-            $data['user_id'] = $user->id;
-            Membership::query()->create($data);
+            Membership::query()->create([
+                'user_id' => $user->id,
+                'condominium_id' => $data['condominium_id'],
+                'unit_id' => $data['unit_id'] ?? null,
+                'role' => $data['role'],
+            ]);
             DB::commit();
         } catch (\Exception $e) {
             DB::rollBack();
