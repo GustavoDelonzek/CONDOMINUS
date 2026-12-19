@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\MessageStatus;
+use App\Services\Reservations\ReservationNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -50,6 +52,19 @@ class ReservationResource extends JsonResource
             'canceled_at' => $this->canceled_at,
             'canceled_by' => $this->canceled_by,
             'cancel_reason' => $this->cancel_reason,
+            // The last notice to the resident (#16), null when none was
+            // recorded. Only a code for the failure: the provider's error
+            // stays in message_logs, never shown (#70).
+            'resident_notification' => $this->whenLoaded('latestNotification', fn () => $this->latestNotification ? [
+                'status' => $this->latestNotification->status->value,
+                'reason' => match (true) {
+                    $this->latestNotification->status !== MessageStatus::FAILED => null,
+                    $this->latestNotification->error === ReservationNotifier::NO_INSTANCE_ERROR => 'no_instance',
+                    default => 'send_failed',
+                },
+                'created_at' => $this->latestNotification->created_at,
+                'updated_at' => $this->latestNotification->updated_at,
+            ] : null),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

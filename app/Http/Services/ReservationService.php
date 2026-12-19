@@ -10,6 +10,7 @@ use App\Models\Reservation;
 use App\Models\User;
 use App\Services\Reservations\ReservationBookingService;
 use App\Services\Reservations\ReservationLifecycleService;
+use App\Services\Reservations\ReservationNotifier;
 use App\Support\ListingFilters;
 use App\Support\ProtocolNumber;
 use Carbon\CarbonImmutable;
@@ -26,15 +27,19 @@ class ReservationService
      */
     public const STATUSES = ['pending', 'confirmed', 'canceled', 'completed', 'denied', 'expired', 'blocked'];
 
+    /** Loaded for ReservationResource; latestNotification is the notice to the resident (#16). */
+    private const RELATIONS = ['commonArea', 'unit', 'user', 'latestNotification'];
+
     public function __construct(
         private readonly ReservationBookingService $booking,
         private readonly ReservationLifecycleService $lifecycle,
+        private readonly ReservationNotifier $notifier,
     ) {}
 
     public function getAllReservations(array $filters): LengthAwarePaginator
     {
         $query = $this->filteredQuery($filters)
-            ->with(['commonArea', 'unit', 'user']);
+            ->with(self::RELATIONS);
 
         if ($status = data_get($filters, 'status')) {
             $query->where('status', $status);
@@ -121,7 +126,7 @@ class ReservationService
             notes: data_get($data, 'notes'),
         );
 
-        return $reservation->fresh(['commonArea', 'unit', 'user']);
+        return $reservation->fresh(self::RELATIONS);
     }
 
     /** The resident of the unit (the landlord when no resident), if any. */
@@ -141,6 +146,7 @@ class ReservationService
      * The syndic decides a reservation in the panel (#42): confirm, deny
      * (reason required), cancel (reason optional; a block is lifted this
      * way) or mark it completed. Through ReservationLifecycleService.
+     * The resident is told, unless notify_resident is false (#16).
      */
     public function updateStatus(Reservation $reservation, array $data): Reservation
     {
@@ -150,6 +156,8 @@ class ReservationService
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
+        $previous = $reservation->statusEnum();
+
         $this->lifecycle->transition(
             $reservation,
             ReservationStatus::from(data_get($data, 'status')),
@@ -157,7 +165,11 @@ class ReservationService
             data_get($data, 'reason'),
         );
 
-        return $reservation->fresh(['commonArea', 'unit', 'user']);
+        if (data_get($data, 'notify_resident') ?? true) {
+            $this->notifier->statusChanged($reservation, $previous);
+        }
+
+        return $reservation->fresh(self::RELATIONS);
     }
 
     /**
@@ -189,6 +201,6 @@ class ReservationService
             data_get($data, 'reason'),
         );
 
-        return $reservation->fresh(['commonArea', 'unit', 'user']);
+        return $reservation->fresh(self::RELATIONS);
     }
 }

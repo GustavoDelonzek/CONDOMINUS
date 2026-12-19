@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Reservation extends Model
@@ -72,5 +74,26 @@ class Reservation extends Model
     public function unit(): BelongsTo
     {
         return $this->belongsTo(Unit::class, 'unit_id', 'id');
+    }
+
+    /**
+     * Notices to the resident about this reservation (#16): there is no
+     * timeline of reservations, so the message_logs rows are the record.
+     */
+    public function notifications(): HasMany
+    {
+        return $this->hasMany(MessageLog::class, 'reservation_id', 'id');
+    }
+
+    /**
+     * The last notice to the resident, for the panel (#16). Ordered rather
+     * than latestOfMany(): that one takes MAX(id), and Postgres has no MAX
+     * for uuid. Eager loading keeps the first row per reservation.
+     */
+    public function latestNotification(): HasOne
+    {
+        return $this->hasOne(MessageLog::class, 'reservation_id', 'id')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
     }
 }

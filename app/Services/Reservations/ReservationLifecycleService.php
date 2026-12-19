@@ -19,7 +19,10 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  */
 class ReservationLifecycleService
 {
-    public function __construct(private readonly ReservationBookingService $booking) {}
+    public function __construct(
+        private readonly ReservationBookingService $booking,
+        private readonly ReservationNotifier $notifier,
+    ) {}
 
     /**
      * Moves the reservation to $next, under a lock on its row, so the
@@ -140,8 +143,9 @@ class ReservationLifecycleService
     }
 
     /**
-     * One transition per reservation, so each is checked under its lock
-     * (and #16 can tell each resident). One decided meanwhile is skipped.
+     * One transition per reservation, so each is checked under its lock,
+     * and each resident is told (#16: expired). One decided meanwhile is
+     * skipped.
      */
     private function moveAll(Builder $query, ReservationStatus $next): int
     {
@@ -149,12 +153,17 @@ class ReservationLifecycleService
 
         $query->chunkById(200, function ($reservations) use ($next, &$moved) {
             foreach ($reservations as $reservation) {
+                $previous = $reservation->statusEnum();
+
                 try {
                     $this->transition($reservation, $next);
                     $moved++;
                 } catch (UnprocessableEntityHttpException) {
                     // Decided by the syndic between the query and the lock.
+                    continue;
                 }
+
+                $this->notifier->statusChanged($reservation, $previous);
             }
         });
 
