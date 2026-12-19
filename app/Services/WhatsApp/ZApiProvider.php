@@ -16,23 +16,23 @@ class ZApiProvider implements WhatsAppProviderInterface
 
         return [
             'phone' => data_get($payload, 'phone'),
-            'text'  => data_get($payload, 'text.message'),
+            'text' => data_get($payload, 'text.message'),
         ];
     }
 
     public function sendMessage(string $to, string $text): void
     {
-        $instanceId = env('ZAPI_INSTANCE');
-        $token = env('ZAPI_TOKEN');
+        $instanceId = config('whatsapp.zapi.instance');
+        $token = config('whatsapp.zapi.token');
         $url = "https://api.z-api.io/instances/{$instanceId}/token/{$token}/send-text";
 
         try {
             Http::post($url, [
-                'phone'   => $to,
-                'message' => $text
+                'phone' => $to,
+                'message' => $text,
             ]);
         } catch (\Exception $e) {
-            Log::error("Z-API Error: " . $e->getMessage());
+            Log::error('Z-API Error: '.$e->getMessage());
         }
     }
 }

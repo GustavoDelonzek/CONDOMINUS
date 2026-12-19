@@ -15,7 +15,7 @@ class CondominiumService
     {
         $query = (new CondominiumFilter(Condominium::query(), $filters))->applyFilters();
 
-        if (!$user->is_super_admin) {
+        if (! $user->is_super_admin) {
             $query->whereHas('memberships', function ($query) use ($user) {
                 $query->where('user_id', $user->id)->where('is_active', true);
             });
@@ -23,12 +23,12 @@ class CondominiumService
 
         $query->orderBy('created_at', 'desc');
 
-        return $query->paginate((int) data_get($filters, 'perPage', 15));
+        return $query->paginate((int) data_get($filters, 'per_page', 15));
     }
 
     public function store(array $data, User $user): Condominium
     {
-        if (!$user->is_super_admin) {
+        if (! $user->is_super_admin) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
@@ -37,7 +37,7 @@ class CondominiumService
 
     public function showCondominium(Condominium $condominium, User $user): Condominium
     {
-        if (!$user->is_super_admin && !$this->hasActiveMembership($condominium, $user)) {
+        if (! $user->is_super_admin && ! $this->hasActiveMembership($condominium, $user)) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
@@ -46,7 +46,7 @@ class CondominiumService
 
     public function updateCondominium(Condominium $condominium, array $data, User $user): Condominium
     {
-        if (!$user->is_super_admin && !$this->hasManagementRole($condominium, $user)) {
+        if (! $user->is_super_admin && ! $this->hasManagementRole($condominium, $user)) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 

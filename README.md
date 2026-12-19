@@ -1,59 +1,158 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Condominus — API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Backend do **Condominus**, sistema de gestão de condomínios com atendimento a
+moradores via WhatsApp. Esta API atende o painel web (síndico / administradora,
+repositório `CONDOMINUS-FRONTEND`) e o bot de WhatsApp usado pelos moradores
+(ocorrências, reservas de áreas comuns e notificações).
 
-## About Laravel
+## Stack
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- **PHP 8.4** + **Laravel 12** (API REST em `/api/v1`)
+- **PostgreSQL 15** (banco principal)
+- **Redis** (cache e filas)
+- Autenticação **JWT** (`tymon/jwt-auth`, guard `api`)
+- **Evolution API** (gateway de WhatsApp, container próprio)
+- Testes com **Pest**; estilo com **Laravel Pint**
+- Tudo orquestrado com **Docker Compose**
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Arquitetura resumida
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+### Multi-tenancy por Membership + `X-Condo-Id`
 
-## Learning Laravel
+- Um usuário pode pertencer a vários condomínios. O vínculo é a tabela
+  `memberships` (`user_id`, `condominium_id`, `role`, `is_active`).
+- Papéis (`App\Http\Enums\EnumRoleUser`): `company_admin`, `syndic`, `porter`,
+  `landlord`, `resident`; além do flag `is_super_admin` no usuário.
+- As rotas escopadas por condomínio (blocos, unidades, áreas comuns, reservas,
+  ocorrências, WhatsApp) exigem o header **`X-Condo-Id`** com o UUID do
+  condomínio. O middleware `CheckMembership` valida que o usuário tem uma
+  membership ativa nele e disponibiliza `current_membership` na request;
+  `RequireRole` restringe o painel a `syndic` / `company_admin` (super admins
+  sempre passam).
+- Os Form Requests com a trait `HasCondominiumContext` repassam a membership
+  corrente aos services, que filtram/gravam pelo `condominium_id` dela.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+### Bot de WhatsApp
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+- A integração é abstraída por `App\Contracts\WhatsAppProviderInterface`
+  (enviar mensagem, criar instância, estado da conexão, QR code, webhook).
+- O provider é escolhido por `WHATSAPP_PROVIDER` (`config/whatsapp.php`) e
+  resolvido no `AppServiceProvider`. O padrão é `EvolutionApiProvider`
+  (Evolution API); há também `ZApiProvider`.
+- Cada condomínio conecta sua instância pelo painel
+  (`/api/v1/whatsapp/instance`). A Evolution envia os eventos para o webhook
+  público `POST /api/v1/whatsapp/webhook/{instance}`.
 
-## Laravel Sponsors
+### Filas
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+- O webhook só valida e enfileira: o processamento da mensagem roda no job
+  `ProcessWhatsAppMessage`, e as respostas a ocorrências são notificadas pelo
+  job `SendOccurrenceResponseNotification`.
+- Filas em Redis (`QUEUE_CONNECTION=redis`), consumidas pelo serviço `worker`
+  (`php artisan queue:work --tries=3`). O serviço `scheduler` roda
+  `php artisan schedule:work`.
 
-### Premium Partners
+### Estrutura
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+```
+app/
+  Contracts/          WhatsAppProviderInterface
+  Services/WhatsApp/  providers (Evolution, Z-API) e WhatsAppService
+  Jobs/               jobs de fila
+  Http/Controllers/   controllers da API
+  Http/Middleware/    CheckMembership, RequireRole, ResponseMiddleware
+  Http/Services/      regras de negócio por módulo
+  Models/ Filters/ Traits/
+routes/api.php        todas as rotas (/api/v1)
+tests/Feature/        testes de API (isolamento entre condomínios, papéis, etc.)
+```
 
-## Contributing
+## Como subir (Docker Compose)
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Pré-requisitos: Docker e Docker Compose. Não é preciso PHP no host — todos os
+comandos rodam dentro do container `app`.
 
-## Code of Conduct
+```bash
+cp .env.example .env
+# crie também o .env.evolution com as variáveis da Evolution API
+# (a chave global deve coincidir com EVOLUTION_API_KEY do .env)
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+docker compose up -d --build
 
-## Security Vulnerabilities
+docker compose exec -T app composer install
+docker compose exec -T app php artisan key:generate
+docker compose exec -T app php artisan jwt:secret
+docker compose exec -T app php artisan migrate
+docker compose exec -T app php artisan db:seed   # dados de demonstração (idempotente)
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Serviços:
 
-## License
+| Serviço         | Função                         | Endereço no host        |
+|-----------------|--------------------------------|-------------------------|
+| `nginx`         | API                            | http://localhost:8000   |
+| `app`           | PHP-FPM                        | —                       |
+| `worker`        | consumidor de filas            | —                       |
+| `scheduler`     | agendador do Laravel           | —                       |
+| `db`            | PostgreSQL 15                  | 127.0.0.1:5432          |
+| `redis`         | Redis                          | 127.0.0.1:6379          |
+| `evolution_api` | gateway de WhatsApp            | http://localhost:8080   |
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Se as portas 5432/6379 do host estiverem ocupadas, defina `DB_HOST_PORT` /
+`REDIS_HOST_PORT` no `.env` (ou use um `docker-compose.override.yml` local,
+não versionado). Dentro da rede do compose os serviços continuam acessíveis
+como `db:5432` e `redis:6379`.
+
+### Dados de demonstração
+
+`php artisan db:seed` cria o condomínio "Residencial Aurora" (blocos, unidades,
+áreas comuns, reservas e ocorrências) e usuários de QA com senha `senha123`,
+por exemplo `qa.syndic@teste.com`, `qa.company_admin@teste.com`,
+`qa.resident@teste.com`, `qa.multi@teste.com` (dois condomínios) e
+`qa.superadmin@teste.com`. Veja `database/seeders/DatabaseSeeder.php`.
+
+## Testes
+
+Os testes de Feature rodam contra PostgreSQL (banco `condominus_test`, forçado
+no `phpunit.xml` para nunca tocar o banco de desenvolvimento) e Redis
+(databases lógicos separados). Na primeira vez, crie o banco de testes:
+
+```bash
+docker compose exec -T db createdb -U root condominus_test
+```
+
+Rodar a suíte e o linter:
+
+```bash
+docker compose exec -T app php artisan test
+docker compose exec -T app ./vendor/bin/pint --test --diff=main   # só arquivos alterados
+```
+
+A CI (`.github/workflows/ci.yml`) roda a mesma suíte com Postgres e Redis. O
+Pint só verifica os arquivos alterados, porque parte do código é anterior a ele
+e ainda não está toda formatada (rodar `pint` na árvore inteira reformataria
+arquivos sem relação com a mudança).
+
+## Backup do banco
+
+Os dumps ficam em `backup/` (ignorada pelo git). Os comandos abaixo usam os
+valores padrão (`-U root -d condominus`); ajuste se `DB_USERNAME` /
+`DB_DATABASE` mudarem.
+
+```bash
+# backup manual
+mkdir -p backup
+docker compose exec -T db pg_dump -U root -d condominus -Fc > backup/condominus_$(date +%F).dump
+
+# restauração
+docker compose exec -T db pg_restore -U root -d condominus --clean --if-exists < backup/condominus_AAAA-MM-DD.dump
+```
+
+Agendamento sugerido (crontab do host):
+
+```cron
+# backup diário às 03h
+0 3 * * * cd /caminho/CONDOMINUS && docker compose exec -T db pg_dump -U root -d condominus -Fc > backup/condominus_$(date +\%F).dump
+# retenção de 14 dias
+30 3 * * * find /caminho/CONDOMINUS/backup -name '*.dump' -mtime +14 -delete
+```

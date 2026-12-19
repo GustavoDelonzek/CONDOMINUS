@@ -19,7 +19,7 @@ class FilterOccurrenceRequest extends FormRequest
         return [
             'status' => 'sometimes|string|in:open,in_progress,resolved,closed',
             'priority' => 'sometimes|string|in:low,medium,high',
-            'per_page' => 'sometimes|integer|min:1',
+            'per_page' => 'sometimes|integer|min:1|max:100',
         ];
     }
 }

@@ -15,7 +15,7 @@ use Tymon\JWTAuth\Contracts\JWTSubject;
 class User extends Authenticatable implements JWTSubject
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasUuids, HasFactory, Notifiable, SoftDeletes;
+    use HasFactory, HasUuids, Notifiable, SoftDeletes;
 
     /**
      * The attributes that are mass assignable.
@@ -29,7 +29,6 @@ class User extends Authenticatable implements JWTSubject
         'phone_number',
         'chat_lid',
         'photo_url',
-        'is_super_admin',
     ];
 
     /**
@@ -96,7 +95,7 @@ class User extends Authenticatable implements JWTSubject
         )->withPivot([
             'role',
             'unit_id',
-            'is_active'
+            'is_active',
         ])->withTimestamps();
     }
 

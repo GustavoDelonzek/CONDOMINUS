@@ -19,7 +19,7 @@ class FilterBlockRequest extends FormRequest
         return [
             'condominium_id' => 'sometimes|string|exists:condominiums,id',
             'name' => 'sometimes|string',
-            'per_page' => 'sometimes|integer|min:1',
+            'per_page' => 'sometimes|integer|min:1|max:100',
         ];
     }
 }

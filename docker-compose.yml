@@ -16,7 +16,6 @@ services:
     depends_on:
       - db
       - redis
-      - rabbitmq
     user: "${UID:-1000}:${GID:-1000}"
 
   nginx:
@@ -50,20 +49,51 @@ services:
       - condominus-net
     depends_on:
       - app
-      - rabbitmq
       - redis
     user: "${UID:-1000}:${GID:-1000}"
 
+  scheduler:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+    container_name: condominus-scheduler
+    restart: unless-stopped
+    working_dir: /var/www
+    command: php artisan schedule:work
+    volumes:
+      - ./:/var/www
+    networks:
+      - condominus-net
+    depends_on:
+      - app
+      - redis
+    user: "${UID:-1000}:${GID:-1000}"
+
+  # Backup do Postgres (ambiente de demonstração). Não versione a pasta backup/.
+  # -U/-d abaixo usam os defaults; ajuste se DB_USERNAME/DB_DATABASE mudarem no .env.
+  #   mkdir -p backup && docker compose exec -T db pg_dump -U root -d condominus -Fc > backup/condominus_$(date +%F).dump
+  # Agendado (crontab do host, diário às 03h):
+  #   0 3 * * * cd /caminho/CONDOMINUS && docker compose exec -T db pg_dump -U root -d condominus -Fc > backup/condominus_$(date +\%F).dump
+  # Retenção (apaga dumps com mais de 14 dias):
+  #   30 3 * * * find /caminho/CONDOMINUS/backup -name '*.dump' -mtime +14 -delete
+  # Restauração:
+  #   docker compose exec -T db pg_restore -U root -d condominus --clean --if-exists < backup/condominus_AAAA-MM-DD.dump
   db:
     image: postgres:15
     container_name: condominus-db
     restart: unless-stopped
+    # As variáveis abaixo só valem ao inicializar um volume pgdata novo; com banco já
+    # existente, trocar DB_PASSWORD exige ALTER USER ... PASSWORD '...' no Postgres.
     environment:
-      POSTGRES_DB: condominus
-      POSTGRES_USER: root
-      POSTGRES_PASSWORD: password
+      POSTGRES_DB: ${DB_DATABASE:-condominus}
+      POSTGRES_USER: ${DB_USERNAME:-root}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+    # Publicado só em loopback; os containers usam a rede interna (db:5432).
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     networks:
@@ -73,34 +103,22 @@ services:
     image: redis:alpine
     container_name: condominus-redis
     restart: unless-stopped
+    # Publicado só em loopback; os containers usam a rede interna (redis:6379).
     ports:
-      - "6379:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-6379}:6379"
     volumes:
       - redisdata:/data
     networks:
       - condominus-net
 
-  rabbitmq:
-    image: rabbitmq:3-management-alpine
-    container_name: condominus-rabbitmq
-    restart: unless-stopped
-    ports:
-      - "5672:5672"
-      - "15672:15672"
-    environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
-    volumes:
-      - rabbitmqdata:/var/lib/rabbitmq/
-    networks:
-      - condominus-net
-
   evolution_api:
-    image: evoapicloud/evolution-api:latest
+    # Fixada por digest na imagem em uso (reporta evolution-api@2.3.7; build de 2026-05-06,
+    # revisão b900770). Para atualizar, troque por uma tag de release (ex.: v2.3.8) e teste.
+    image: evoapicloud/evolution-api@sha256:966625532d9076a2381e973a271307d107e6f070450de3abeeea8bd18be07252
     container_name: evolution_api
     restart: always
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     env_file:
       - .env.evolution
     volumes:
@@ -117,5 +135,4 @@ networks:
 volumes:
   pgdata:
   redisdata:
-  rabbitmqdata:
   evolution_instances:
