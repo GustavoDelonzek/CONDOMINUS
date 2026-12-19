@@ -62,6 +62,14 @@ test('resident gets 403 on panel routes with a model in the url', function () {
         ->assertForbidden();
 
     actingAsRole($this->condo, EnumRoleUser::RESIDENT)
+        ->getJson('/api/v1/occurrences/'.$occurrence->id.'/events')
+        ->assertForbidden();
+
+    actingAsRole($this->condo, EnumRoleUser::RESIDENT)
+        ->postJson('/api/v1/occurrences/'.$occurrence->id.'/events', ['type' => 'internal_note', 'body' => 'x'])
+        ->assertForbidden();
+
+    actingAsRole($this->condo, EnumRoleUser::RESIDENT)
         ->patchJson('/api/v1/reservations/'.$reservation->id, ['status' => 'approved'])
         ->assertForbidden();
 });

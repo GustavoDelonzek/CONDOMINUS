@@ -81,7 +81,7 @@ describe('numbering', function () {
 
 describe('bot', function () {
     it('gives the short protocol when an occurrence is registered', function () {
-        anaSays('oi', '1', 'Vazamento', 'Água no teto da garagem', 'pular');
+        anaSays('oi', '1', 'Vazamento', 'Água no teto da garagem', 'pular', '1');
 
         expect(implode("\n", $this->whatsapp->texts()))->toContain('*Protocolo:* OC-1')
             ->not->toContain(Occurrence::sole()->id);

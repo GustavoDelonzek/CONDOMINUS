@@ -13,14 +13,15 @@ class ReservationController extends Controller
 {
     public function __construct(
         private readonly ReservationService $reservationService
-    ) {
-    }
+    ) {}
 
     public function index(FilterReservationRequest $request): AnonymousResourceCollection
     {
-        return ReservationResource::collection(
-            $this->reservationService->getAllReservations($request->validated())
-        );
+        $filters = $request->validated();
+
+        // meta.counts: the tabs, with the other filters applied (#53).
+        return ReservationResource::collection($this->reservationService->getAllReservations($filters))
+            ->additional(['meta' => ['counts' => $this->reservationService->countsByStatus($filters)]]);
     }
 
     public function updateStatus(UpdateReservationStatusRequest $request, Reservation $reservation): ReservationResource

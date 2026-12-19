@@ -3,93 +3,397 @@
 namespace App\Http\Services;
 
 use App\Enums\MessageStatus;
+use App\Enums\OccurrenceActor;
+use App\Enums\OccurrenceCategory;
+use App\Enums\OccurrenceEventType;
+use App\Enums\OccurrenceStatus;
 use App\Http\Enums\EnumRoleUser;
+use App\Jobs\SendOccurrenceNotification;
 use App\Jobs\SendWhatsAppMessages;
+use App\Models\Membership;
 use App\Models\MessageLog;
 use App\Models\Occurrence;
+use App\Models\OccurrenceEvent;
+use App\Models\OccurrenceMedia;
+use App\Models\User;
 use App\Models\WhatsappInstance;
 use App\Services\WhatsApp\OutgoingMessage;
+use App\Support\ListingFilters;
+use App\Support\ProtocolNumber;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 class OccurrenceService
 {
-    private const ALLOWED_TRANSITIONS = [
-        'open' => ['open', 'in_progress', 'resolved', 'closed'],
-        'in_progress' => ['in_progress', 'resolved', 'closed'],
-        'resolved' => ['closed'],
-    ];
+    /** Characters of the description repeated in the message to the syndic. */
+    private const SYNDIC_EXCERPT = 200;
 
     public function getAllOccurrences(array $filters): LengthAwarePaginator
     {
-        $membership = data_get($filters, 'membership');
-
-        $query = Occurrence::query()
-            ->with(['unit.block', 'user', 'occurrenceMedias'])
-            ->where('condominium_id', $membership->condominium_id);
+        $query = $this->filteredQuery($filters)
+            ->with(['unit.block', 'user', 'occurrenceMedias']);
 
         if ($status = data_get($filters, 'status')) {
             $query->where('status', $status);
         }
 
-        if ($priority = data_get($filters, 'priority')) {
-            $query->where('priority', $priority);
-        }
+        // "Ordenação por idade": newest first by default, oldest first to
+        // work the queue. The number breaks ties for a stable pagination.
+        $direction = data_get($filters, 'sort') === 'oldest' ? 'asc' : 'desc';
 
-        return $query->orderBy('created_at', 'desc')
+        return $query->orderBy('created_at', $direction)
+            ->orderBy('number', $direction)
             ->paginate((int) data_get($filters, 'per_page', 15));
     }
 
+    /**
+     * Occurrences per status for the inbox tabs (#53): every filter but
+     * the status itself, so each tab shows what it would list.
+     *
+     * @return array<string, int>
+     */
+    public function countsByStatus(array $filters): array
+    {
+        return ListingFilters::countsByStatus(
+            $this->filteredQuery($filters),
+            array_map(fn (OccurrenceStatus $status) => $status->value, OccurrenceStatus::cases()),
+        );
+    }
+
+    /**
+     * The condominium of the session and the filters of the listing,
+     * except status and order (#53).
+     */
+    private function filteredQuery(array $filters): Builder
+    {
+        $condominiumId = data_get($filters, 'membership')->condominium_id;
+
+        $query = Occurrence::query()->where('condominium_id', $condominiumId);
+
+        foreach (['category', 'priority', 'unit_id'] as $field) {
+            if ($value = data_get($filters, $field)) {
+                $query->where($field, $value);
+            }
+        }
+
+        ListingFilters::period($query, 'created_at', $condominiumId, data_get($filters, 'date_from'), data_get($filters, 'date_to'));
+
+        if (($search = trim((string) data_get($filters, 'search'))) !== '') {
+            $number = ListingFilters::protocolNumber($search, ProtocolNumber::OCCURRENCE);
+            $like = ListingFilters::contains($search);
+
+            $query->where(function (Builder $query) use ($number, $like) {
+                $query->where('title', 'ilike', $like)
+                    ->orWhere('description', 'ilike', $like);
+
+                if ($number !== null) {
+                    $query->orWhere('number', $number);
+                }
+            });
+        }
+
+        return $query;
+    }
+
+    /**
+     * PATCH from the panel: status, priority and an optional answer in
+     * admin_response (#39). A non-empty answer always becomes a public reply:
+     * the inbox (FRONTEND #9) only sends text the syndic typed in this save.
+     */
     public function updateStatus(Occurrence $occurrence, array $data): Occurrence
     {
         $membership = data_get($data, 'membership');
+        $this->authorizeManage($occurrence, $membership);
 
-        if ($membership->condominium_id !== $occurrence->condominium_id || $membership->role !== EnumRoleUser::SYNDIC->value) {
-            throw new AccessDeniedHttpException('Access denied for this action.');
-        }
+        $actor = $membership->user_id ? User::find($membership->user_id) : null;
+        $nextStatus = OccurrenceStatus::from(data_get($data, 'status'));
+        $answer = trim((string) data_get($data, 'admin_response'));
 
-        $nextStatus = data_get($data, 'status');
-        $allowed = self::ALLOWED_TRANSITIONS[$occurrence->status] ?? [];
+        [$statusEvent, $reply] = DB::transaction(function () use ($occurrence, $data, $actor, $nextStatus, $answer) {
+            $this->lock($occurrence);
+            $wasClosed = $occurrence->statusEnum() === OccurrenceStatus::CLOSED;
 
-        if (! in_array($nextStatus, $allowed, true)) {
-            throw new UnprocessableEntityHttpException(
-                "Invalid status transition from \"{$occurrence->status}\" to \"{$nextStatus}\"."
-            );
-        }
+            $statusEvent = $nextStatus !== $occurrence->statusEnum()
+                ? $this->transition($occurrence, $nextStatus, $actor)
+                : null;
 
-        $updatePayload = ['status' => $nextStatus];
-
-        if (array_key_exists('priority', $data)) {
-            $updatePayload['priority'] = $data['priority'];
-        }
-
-        $adminResponse = data_get($data, 'admin_response');
-        if ($adminResponse) {
-            $updatePayload['admin_response'] = $adminResponse;
-            $updatePayload['responded_at'] = now();
-        }
-
-        $occurrence->update($updatePayload);
-
-        if (data_get($data, 'notify_resident') && $adminResponse) {
-            $occurrence->loadMissing('user');
-            if ($occurrence->user?->phone_number) {
-                $this->notifyResident($occurrence, $adminResponse);
+            if (array_key_exists('priority', $data)) {
+                $occurrence->update(['priority' => $data['priority']]);
             }
+
+            $reply = null;
+
+            if ($answer !== '') {
+                $this->assertAcceptsReplies($wasClosed);
+                $reply = $this->addPublicReply($occurrence, $answer, $actor);
+            }
+
+            return [$statusEvent, $reply];
+        });
+
+        // Status change and answer of the same save: one message (#16).
+        if (($statusEvent || $reply) && $this->wantsNotification($data)) {
+            $this->notifyResident($occurrence, array_values(array_filter([$statusEvent, $reply])), $reply?->body);
         }
 
         return $occurrence->fresh(['unit.block', 'user', 'occurrenceMedias']);
     }
 
     /**
-     * Send the syndic's answer to the resident (#36). The log starts as
-     * queued; without a WhatsApp instance it is failed right away, so the
-     * panel never shows a message that was not sent.
+     * The only way to change an occurrence's status (#39). Checks the
+     * transition against OccurrenceStatus, stamps resolved_at/closed_at and
+     * records the change in the timeline. Callers hold the row lock.
      */
-    private function notifyResident(Occurrence $occurrence, string $text): void
+    public function transition(Occurrence $occurrence, OccurrenceStatus $next, ?User $actor = null): OccurrenceEvent
     {
-        $user = $occurrence->user;
+        $current = $occurrence->statusEnum();
+
+        if (! $current->canTransitionTo($next)) {
+            throw new UnprocessableEntityHttpException(
+                "Invalid status transition from \"{$current->value}\" to \"{$next->value}\"."
+            );
+        }
+
+        $stamps = match ($next) {
+            OccurrenceStatus::RESOLVED => ['resolved_at' => now()],
+            OccurrenceStatus::CLOSED => ['closed_at' => now()],
+            // Reopened: no longer resolved. The timeline keeps the old date.
+            OccurrenceStatus::IN_PROGRESS => $current === OccurrenceStatus::RESOLVED ? ['resolved_at' => null] : [],
+            default => [],
+        };
+
+        $occurrence->update(['status' => $next->value, ...$stamps]);
+
+        return $this->record($occurrence, OccurrenceEventType::STATUS_CHANGED, $actor, payload: [
+            'from' => $current->value,
+            'to' => $next->value,
+            'reopened' => $current === OccurrenceStatus::RESOLVED && $next === OccurrenceStatus::IN_PROGRESS,
+        ]);
+    }
+
+    /**
+     * Timeline of the occurrence, oldest first, internal notes included:
+     * only management reaches the panel (#9).
+     */
+    public function events(Occurrence $occurrence, Membership $membership): Collection
+    {
+        $this->assertSameCondominium($occurrence, $membership);
+
+        return $occurrence->events()->with('actor')->get();
+    }
+
+    /**
+     * A public reply or an internal note written in the panel (#39).
+     */
+    public function addEvent(Occurrence $occurrence, array $data): OccurrenceEvent
+    {
+        $membership = data_get($data, 'membership');
+        $this->authorizeManage($occurrence, $membership);
+
+        $actor = $membership->user_id ? User::find($membership->user_id) : null;
+        $type = OccurrenceEventType::from($data['type']);
+        $body = trim($data['body']);
+
+        $event = DB::transaction(function () use ($occurrence, $type, $body, $actor) {
+            $this->lock($occurrence);
+
+            if ($type === OccurrenceEventType::PUBLIC_REPLY) {
+                $this->assertAcceptsReplies($occurrence->statusEnum() === OccurrenceStatus::CLOSED);
+            }
+
+            return $type === OccurrenceEventType::PUBLIC_REPLY
+                ? $this->addPublicReply($occurrence, $body, $actor)
+                : $this->record($occurrence, OccurrenceEventType::INTERNAL_NOTE, $actor, $body);
+        });
+
+        if ($type === OccurrenceEventType::PUBLIC_REPLY && $this->wantsNotification($data)) {
+            $this->notifyResident($occurrence, [$event], $body);
+        }
+
+        return $event->load('actor');
+    }
+
+    /**
+     * A photo the resident sent, already stored on the private disk (#11),
+     * and its attachment_added event, credited to the resident. The
+     * caption, if any, is the event's text.
+     */
+    public function attachMedia(Occurrence $occurrence, string $path, string $mimeType, int $size, ?string $providerMessageId, ?string $caption = null): OccurrenceMedia
+    {
+        return DB::transaction(function () use ($occurrence, $path, $mimeType, $size, $providerMessageId, $caption) {
+            $media = $occurrence->occurrenceMedias()->create([
+                'path' => $path,
+                'media_type' => 'image',
+                'mime_type' => $mimeType,
+                'size_bytes' => $size,
+                'provider_message_id' => $providerMessageId,
+                'uploaded_at' => now(),
+            ]);
+
+            $caption = trim((string) $caption);
+
+            $occurrence->events()->create([
+                'condominium_id' => $occurrence->condominium_id,
+                'type' => OccurrenceEventType::ATTACHMENT_ADDED,
+                'actor_type' => OccurrenceActor::RESIDENT,
+                'actor_user_id' => $occurrence->user_id,
+                'body' => $caption === '' ? null : $caption,
+                'payload' => [
+                    'media_id' => $media->id,
+                    'media_type' => 'image',
+                    'mime_type' => $mimeType,
+                    'size_bytes' => $size,
+                ],
+            ]);
+
+            return $media;
+        });
+    }
+
+    /**
+     * A file of the occurrence, for the panel: same condominium, and looked
+     * up among this occurrence's files only (404 for any other id).
+     */
+    public function media(Occurrence $occurrence, string $mediaId, ?Membership $membership): OccurrenceMedia
+    {
+        $this->assertSameCondominium($occurrence, $membership);
+
+        $media = Str::isUuid($mediaId) ? $occurrence->occurrenceMedias()->find($mediaId) : null;
+
+        return $media ?? throw new NotFoundHttpException('Media not found.');
+    }
+
+    /**
+     * admin_response/responded_at stay as "last public reply" for the
+     * current inbox; first_response_at is written once (response time).
+     */
+    private function addPublicReply(Occurrence $occurrence, string $body, ?User $actor): OccurrenceEvent
+    {
+        $now = now();
+
+        $occurrence->update([
+            'admin_response' => $body,
+            'responded_at' => $now,
+            'first_response_at' => $occurrence->first_response_at ?? $now,
+        ]);
+
+        return $this->record($occurrence, OccurrenceEventType::PUBLIC_REPLY, $actor, $body);
+    }
+
+    /**
+     * closed is final: no new public reply (nor a message to the resident).
+     * Checked against the status before the request, so closing with a
+     * final answer still works. Internal notes stay allowed.
+     */
+    private function assertAcceptsReplies(bool $closed): void
+    {
+        if ($closed) {
+            throw new UnprocessableEntityHttpException('The occurrence is closed and no longer accepts public replies.');
+        }
+    }
+
+    private function record(Occurrence $occurrence, OccurrenceEventType $type, ?User $actor, ?string $body = null, array $payload = []): OccurrenceEvent
+    {
+        return $occurrence->events()->create([
+            'condominium_id' => $occurrence->condominium_id,
+            'type' => $type,
+            'actor_type' => $actor ? OccurrenceActor::SYNDIC : OccurrenceActor::SYSTEM,
+            'actor_user_id' => $actor?->id,
+            'body' => $body,
+            // Left out when empty: [] would be stored as a JSON array.
+            ...($payload === [] ? [] : ['payload' => $payload]),
+        ]);
+    }
+
+    /**
+     * Serialises concurrent changes and reloads the row read under the lock.
+     */
+    private function lock(Occurrence $occurrence): void
+    {
+        $locked = Occurrence::whereKey($occurrence->id)->lockForUpdate()->firstOrFail();
+        $occurrence->setRawAttributes($locked->getAttributes(), true);
+    }
+
+    private function assertSameCondominium(Occurrence $occurrence, ?Membership $membership): void
+    {
+        if (! $membership || $membership->condominium_id !== $occurrence->condominium_id) {
+            throw new AccessDeniedHttpException('Access denied for this action.');
+        }
+    }
+
+    /**
+     * Writing on an occurrence is for the syndic of its condominium (super
+     * admins come in with a syndic membership from CheckMembership).
+     */
+    private function authorizeManage(Occurrence $occurrence, ?Membership $membership): void
+    {
+        $this->assertSameCondominium($occurrence, $membership);
+
+        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
+            throw new AccessDeniedHttpException('Access denied for this action.');
+        }
+    }
+
+    /**
+     * Records in the timeline whether the resident was told about
+     * the events in $triggerIds (#16). Called by SendOccurrenceNotification once the
+     * provider answers, or right away when there is nothing to send with.
+     *
+     * @param  list<string>  $triggerIds  events the message was about
+     */
+    public function recordNotification(Occurrence $occurrence, bool $sent, array $triggerIds, ?string $messageLogId = null, ?string $reason = null, ?string $error = null): OccurrenceEvent
+    {
+        return $this->record(
+            $occurrence,
+            $sent ? OccurrenceEventType::NOTIFICATION_SENT : OccurrenceEventType::NOTIFICATION_FAILED,
+            null,
+            payload: array_filter([
+                'events' => $triggerIds,
+                'message_log_id' => $messageLogId,
+                'reason' => $reason,
+                'error' => $error,
+            ], fn ($value) => $value !== null),
+        );
+    }
+
+    /**
+     * The resident is told by default (#16); the panel can opt out per save
+     * with notify_resident=false. A null value keeps the default.
+     */
+    private function wantsNotification(array $data): bool
+    {
+        return (bool) (data_get($data, 'notify_resident') ?? true);
+    }
+
+    /**
+     * Tell the resident about a status change and/or a public reply (#16):
+     * protocol, status in Portuguese and the syndic's text, in one message.
+     * Goes through the reliable sending (#36); the result lands in the
+     * timeline as notification_sent or notification_failed.
+     *
+     * @param  list<OccurrenceEvent>  $triggers
+     */
+    private function notifyResident(Occurrence $occurrence, array $triggers, ?string $answer): void
+    {
+        $triggerIds = array_map(fn (OccurrenceEvent $event) => $event->id, $triggers);
+        $user = $occurrence->user()->first();
+
+        if (! $user?->phone_number) {
+            $this->recordNotification($occurrence, false, $triggerIds, reason: 'no_recipient', error: 'Resident not found or without a phone number.');
+
+            return;
+        }
+
+        $reopened = collect($triggers)->contains(fn (OccurrenceEvent $event) => data_get($event->payload, 'reopened') === true);
+        $text = self::notificationText($occurrence, $answer, $reopened);
+
         // The JID seen on WhatsApp if known; else the number without "+".
         $to = $user->wa_jid ?? ltrim($user->phone_number, '+');
         $message = OutgoingMessage::logged($occurrence->condominium_id, $user->id, $to, $text);
@@ -98,14 +402,127 @@ class OccurrenceService
             ->value('instance_id');
 
         if (! $instanceName) {
+            $error = 'Condominium has no WhatsApp instance.';
             MessageLog::whereKey($message->messageLogId)->update([
                 'status' => MessageStatus::FAILED,
-                'error' => 'Condominium has no WhatsApp instance.',
+                'error' => $error,
             ]);
+            $this->recordNotification($occurrence, false, $triggerIds, $message->messageLogId, 'no_instance', $error);
 
             return;
         }
 
-        SendWhatsAppMessages::dispatch($instanceName, [$message])->onQueue('notifications');
+        SendOccurrenceNotification::dispatch($instanceName, $message, $occurrence->id, $triggerIds)
+            ->onQueue('notifications');
+    }
+
+    /**
+     * Tell the condominium's syndics on WhatsApp of a new occurrence,
+     * "Falar com o síndico" (category Atendimento) included (#51): every
+     * active syndic membership with a phone and the notice on. Goes through
+     * the reliable sending (#36), once the caller's transaction commits.
+     * With no one to tell, or no WhatsApp instance, it is logged and the
+     * occurrence stays registered: the syndic still sees it in the panel.
+     *
+     * Returns how many syndics the message was queued for.
+     */
+    public function notifySyndics(Occurrence $occurrence): int
+    {
+        // The author is not told of their own occurrence (a syndic who is also a resident).
+        $syndics = User::whereNotNull('phone_number')
+            ->whereKeyNot($occurrence->user_id)
+            ->whereHas('memberships', fn ($query) => $query
+                ->where('condominium_id', $occurrence->condominium_id)
+                ->where('role', EnumRoleUser::SYNDIC->value)
+                ->where('is_active', true)
+                ->where('notify_new_occurrences', true))
+            ->get();
+
+        if ($syndics->isEmpty()) {
+            Log::warning('No syndic to tell of a new occurrence', [
+                'occurrence_id' => $occurrence->id,
+                'condominium_id' => $occurrence->condominium_id,
+            ]);
+
+            return 0;
+        }
+
+        $instanceName = WhatsappInstance::where('condominium_id', $occurrence->condominium_id)
+            ->value('instance_id');
+
+        if (! $instanceName) {
+            Log::warning('Syndic not told of a new occurrence: condominium has no WhatsApp instance', [
+                'occurrence_id' => $occurrence->id,
+                'condominium_id' => $occurrence->condominium_id,
+            ]);
+
+            return 0;
+        }
+
+        $text = self::syndicNotificationText($occurrence);
+
+        foreach ($syndics as $syndic) {
+            $to = $syndic->wa_jid ?? ltrim($syndic->phone_number, '+');
+            $message = OutgoingMessage::logged($occurrence->condominium_id, $syndic->id, $to, $text);
+
+            // One job per syndic: a number that fails does not hold the others back.
+            SendWhatsAppMessages::dispatch($instanceName, [$message])
+                ->onQueue('notifications')
+                ->afterCommit();
+        }
+
+        return $syndics->count();
+    }
+
+    /**
+     * *Nova ocorrência OC-42*
+     * Assunto: Vazamento
+     * Unidade: Bloco A - 101
+     * "Água pingando no teto da garagem"
+     *
+     * Responda pelo painel.
+     */
+    public static function syndicNotificationText(Occurrence $occurrence): string
+    {
+        $heading = $occurrence->category === OccurrenceCategory::SERVICE
+            ? 'Nova mensagem ao síndico'
+            : 'Nova ocorrência';
+
+        $unit = $occurrence->unit()->with('block')->first();
+        $unitLabel = match (true) {
+            $unit === null => '—',
+            $unit->block !== null => "{$unit->block->name} - {$unit->number}",
+            default => "Unidade {$unit->number}",
+        };
+
+        $excerpt = Str::limit(Str::squish((string) $occurrence->description), self::SYNDIC_EXCERPT, '…');
+
+        return implode("\n", [
+            "*{$heading} {$occurrence->protocol}*",
+            "Assunto: {$occurrence->category->label()}",
+            "Unidade: {$unitLabel}",
+            "\"{$excerpt}\"",
+            '',
+            'Responda pelo painel.',
+        ]);
+    }
+
+    /**
+     * *Ocorrência OC-42* — Vazamento: água no teto
+     * Status: *Em andamento* (reaberta)
+     * Síndico: "O encanador vem amanhã às 9h."
+     */
+    public static function notificationText(Occurrence $occurrence, ?string $answer, bool $reopened = false): string
+    {
+        $lines = [
+            "*Ocorrência {$occurrence->protocol}*".($occurrence->title ? " — {$occurrence->title}" : ''),
+            "Status: *{$occurrence->statusEnum()->label()}*".($reopened ? ' (reaberta)' : ''),
+        ];
+
+        if ($answer !== null && $answer !== '') {
+            $lines[] = "Síndico: \"{$answer}\"";
+        }
+
+        return implode("\n", $lines);
     }
 }

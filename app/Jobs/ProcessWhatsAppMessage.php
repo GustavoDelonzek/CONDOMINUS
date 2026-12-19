@@ -113,7 +113,11 @@ class ProcessWhatsAppMessage implements ShouldQueue
         }
 
         $this->userId = $user->id;
-        $input = new Input($this->messageData['text'] ?? '', $this->messageData['type'] ?? 'text');
+        $input = new Input(
+            $this->messageData['text'] ?? '',
+            $this->messageData['type'] ?? 'text',
+            $this->messageData['message_id'] ?? null,
+        );
         $this->logInbound($phone, $input->forLog());
 
         $memberships = Membership::where('user_id', $user->id)

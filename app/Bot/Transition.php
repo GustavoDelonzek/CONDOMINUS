@@ -28,6 +28,9 @@ final class Transition
     /** Opens a new conversation in this state after ending the current one. */
     public ?BotState $continueIn = null;
 
+    /** The task of the conversation opened in continueIn, if it starts one. */
+    public ?BotFlow $continueFlow = null;
+
     /** The message did not fit the step (#48: invalid_input_count). */
     public bool $invalid = false;
 
@@ -76,10 +79,11 @@ final class Transition
         return $this;
     }
 
-    public function end(ConversationOutcome $outcome, ?BotState $continueIn = null): self
+    public function end(ConversationOutcome $outcome, ?BotState $continueIn = null, ?BotFlow $continueFlow = null): self
     {
         $this->outcome = $outcome;
         $this->continueIn = $continueIn;
+        $this->continueFlow = $continueFlow;
 
         return $this;
     }

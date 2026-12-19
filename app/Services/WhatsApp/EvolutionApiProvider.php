@@ -4,6 +4,7 @@ namespace App\Services\WhatsApp;
 
 use App\Contracts\WhatsAppProviderInterface;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 
 class EvolutionApiProvider implements WhatsAppProviderInterface
 {
@@ -159,6 +160,44 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
             ->throw();
 
         return data_get($response->json(), 'key.id');
+    }
+
+    /**
+     * Evolution 2.3.7 (the pinned image): POST /chat/getBase64FromMediaMessage
+     * with only the key id. Evolution finds the message in its own database
+     * (DATABASE_SAVE_DATA_NEW_MESSAGE), decrypts the WhatsApp media and
+     * answers 201 with {mediaType, fileName, mimetype, base64, ...}. The
+     * media URL in the webhook payload points to an encrypted file.
+     */
+    public function downloadMedia(string $instance, string $messageId): MediaFile
+    {
+        $url = config('whatsapp.evolution.url');
+        $apiKey = config('whatsapp.evolution.key');
+
+        $response = Http::withHeaders([
+            'apikey' => $apiKey,
+            'Content-Type' => 'application/json',
+        ])
+            ->connectTimeout(5)
+            ->timeout(30)
+            ->post("{$url}/chat/getBase64FromMediaMessage/{$instance}", [
+                'message' => ['key' => ['id' => $messageId]],
+                'convertToMp4' => false,
+            ])
+            ->throw();
+
+        $base64 = data_get($response->json(), 'base64');
+        $contents = is_string($base64) ? base64_decode($base64, true) : false;
+
+        if ($contents === false || $contents === '') {
+            throw new RuntimeException("Evolution returned no media for message {$messageId}.");
+        }
+
+        return new MediaFile(
+            $contents,
+            data_get($response->json(), 'mimetype'),
+            data_get($response->json(), 'fileName'),
+        );
     }
 
     public function createInstance(string $instance): array

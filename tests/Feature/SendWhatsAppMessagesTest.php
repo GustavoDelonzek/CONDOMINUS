@@ -113,6 +113,11 @@ it('retries a transient failure without sending twice or out of order', function
         }
 
         public function setWebhook(string $instance, string $url, array $headers = []): void {}
+
+        public function downloadMedia(string $instance, string $messageId): App\Services\WhatsApp\MediaFile
+        {
+            return $this->inner->downloadMedia($instance, $messageId);
+        }
     };
     expect(fn () => $job()->handle($flaky))->toThrow(RuntimeException::class);
     expect(statusOf($first))->toBe(MessageStatus::SENT)
@@ -299,7 +304,7 @@ describe('occurrence answer', function () {
 
         answer($this->occurrence);
 
-        Illuminate\Support\Facades\Queue::assertPushedOn('notifications', SendWhatsAppMessages::class);
+        Illuminate\Support\Facades\Queue::assertPushedOn('notifications', App\Jobs\SendOccurrenceNotification::class);
     });
 
     it('goes to the number without "+" when the JID is unknown', function () {

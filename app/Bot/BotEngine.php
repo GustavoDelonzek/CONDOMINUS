@@ -8,6 +8,7 @@ use App\Bot\Handlers\OccurrenceHandler;
 use App\Bot\Handlers\ProtocolHandler;
 use App\Bot\Handlers\ReservationHandler;
 use App\Bot\Handlers\StateHandler;
+use App\Bot\Handlers\SyndicMessageHandler;
 use App\Bot\Handlers\UnitChoiceHandler;
 use App\Models\BotConversation;
 use App\Models\Membership;
@@ -33,7 +34,7 @@ class BotEngine
 
     private const BACK_COMMANDS = ['voltar'];
 
-    /** Ask for a person, from anywhere. */
+    /** "Falar com o síndico" (#12), from anywhere. */
     private const HANDOFF_COMMANDS = ['atendente', 'sindico', 'humano'];
 
     /**
@@ -156,7 +157,7 @@ class BotEngine
 
         // No task yet and no menu without a unit: ask again, not an error.
         if ($conversation->state === BotState::UNIT_CHOICE
-            && in_array($command, [...self::MENU_COMMANDS, ...self::BACK_COMMANDS], true)) {
+            && in_array($command, [...self::MENU_COMMANDS, ...self::BACK_COMMANDS, ...self::HANDOFF_COMMANDS], true)) {
             return $this->handlerFor(BotState::UNIT_CHOICE)->back($conversation, $context);
         }
 
@@ -170,9 +171,7 @@ class BotEngine
         }
 
         if (in_array($command, self::HANDOFF_COMMANDS, true)) {
-            $transition = Transition::reply(Messages::HANDOFF)->end(ConversationOutcome::HANDOFF);
-
-            return $conversation->flow ? $transition : $transition->flow(BotFlow::HANDOFF);
+            return $this->toSyndic($conversation);
         }
 
         return null;
@@ -181,11 +180,16 @@ class BotEngine
     /**
      * Audio, stickers and files are not understood (#34): say so instead of
      * dropping them. A photo is welcome only at the occurrence photo step.
+     * The rest of an album lands on the summary (#11): not an error.
      */
     private function media(BotConversation $conversation, Input $input): ?Transition
     {
         if ($input->isText() || $conversation->state === BotState::OCCURRENCE_PHOTO) {
             return null;
+        }
+
+        if ($input->type === 'image' && $conversation->state === BotState::OCCURRENCE_CONFIRM) {
+            return Transition::reply(Messages::ONE_PHOTO_ONLY);
         }
 
         return Transition::reply(Messages::MEDIA_NOT_UNDERSTOOD)->invalid();
@@ -203,6 +207,34 @@ class BotEngine
 
         return Transition::reply(Messages::CANCELLED, Messages::MENU)
             ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
+    }
+
+    /**
+     * "Falar com o síndico" from anywhere (#12). A task in progress ends as
+     * handed off, and the message to the syndic starts in a new
+     * conversation; already writing one, the prompt is shown again.
+     */
+    private function toSyndic(BotConversation $conversation): Transition
+    {
+        // Only for a unit (occurrences need one): back to the menu, cancelling a task.
+        if (! $conversation->unit_id) {
+            $transition = MenuHandler::syndicMessageResidentsOnly();
+
+            return $conversation->flow === null
+                ? $transition->to(BotState::MENU, [])
+                : $transition->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
+        }
+
+        if ($conversation->flow === null) {
+            return MenuHandler::syndicMessage($conversation);
+        }
+
+        if ($conversation->flow === BotFlow::HANDOFF) {
+            return Transition::reply(SyndicMessageHandler::PROMPT)->to(BotState::SYNDIC_MESSAGE, []);
+        }
+
+        return Transition::reply(Messages::CANCELLED, SyndicMessageHandler::PROMPT)
+            ->end(ConversationOutcome::HANDOFF, continueIn: BotState::SYNDIC_MESSAGE, continueFlow: BotFlow::HANDOFF);
     }
 
     private function apply(BotConversation $conversation, Transition $transition): void
@@ -237,6 +269,7 @@ class BotEngine
                 'unit_id' => $conversation->unit_id,
                 'phone' => $conversation->phone,
                 'state' => $transition->continueIn,
+                'flow' => $transition->continueFlow,
             ]);
         }
     }
@@ -246,9 +279,10 @@ class BotEngine
         return app(match ($state) {
             BotState::MENU => MenuHandler::class,
             BotState::UNIT_CHOICE => UnitChoiceHandler::class,
-            BotState::OCCURRENCE_TITLE, BotState::OCCURRENCE_DESCRIPTION, BotState::OCCURRENCE_PHOTO => OccurrenceHandler::class,
+            BotState::OCCURRENCE_CATEGORY, BotState::OCCURRENCE_DESCRIPTION, BotState::OCCURRENCE_PHOTO, BotState::OCCURRENCE_CONFIRM => OccurrenceHandler::class,
             BotState::RESERVATION_AREA, BotState::RESERVATION_DATE, BotState::RESERVATION_TIME => ReservationHandler::class,
             BotState::PROTOCOL_QUERY => ProtocolHandler::class,
+            BotState::SYNDIC_MESSAGE, BotState::SYNDIC_CONFIRM => SyndicMessageHandler::class,
             BotState::ANYTHING_ELSE => AnythingElseHandler::class,
         });
     }

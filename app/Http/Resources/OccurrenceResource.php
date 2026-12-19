@@ -19,12 +19,26 @@ class OccurrenceResource extends JsonResource
             'number' => $this->number,
             'protocol' => $this->protocol,
             'condominium_id' => $this->condominium_id,
-            'category' => $this->category,
+            // Fixed list (#40): the value for filters, the label to show.
+            'category' => $this->category->value,
+            'category_label' => $this->category->label(),
+            'title' => $this->title,
+            'channel' => $this->channel,
             'description' => $this->description,
             'status' => $this->status,
             'priority' => $this->priority,
+            // Statuses the panel may move to; the rule lives in OccurrenceStatus (#39).
+            'allowed_transitions' => array_map(
+                fn ($status) => $status->value,
+                $this->resource->statusEnum()->allowedTransitions(),
+            ),
+            // Last public reply, kept for the current inbox; the history is
+            // in GET /occurrences/{id}/events (#39).
             'admin_response' => $this->admin_response,
             'responded_at' => $this->responded_at,
+            'first_response_at' => $this->first_response_at,
+            'resolved_at' => $this->resolved_at,
+            'closed_at' => $this->closed_at,
             'unit_id' => $this->unit_id,
             'unit' => $this->whenLoaded('unit', fn () => [
                 'id' => $this->unit->id,
@@ -44,8 +58,10 @@ class OccurrenceResource extends JsonResource
             ]),
             'occurrence_media' => $this->whenLoaded('occurrenceMedias', fn () => $this->occurrenceMedias->map(fn ($media) => [
                 'id' => $media->id,
-                'media_url' => $media->media_url,
+                // Authenticated route (JWT and X-Condo-Id), not a public URL (#11).
+                'media_url' => route('occurrences.media', ['occurrence' => $this->id, 'media' => $media->id]),
                 'media_type' => $media->media_type,
+                'mime_type' => $media->mime_type,
                 'uploaded_at' => $media->uploaded_at,
             ])),
             'created_at' => $this->created_at,

@@ -13,6 +13,8 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Support\Phone;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * Seeder único do projeto: rode sempre `php artisan db:seed` (sem --class).
@@ -347,22 +349,28 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $bruno,
                 'unit' => $units[0],
-                'description' => '[Barulho Excessivo] Som alto vindo do apartamento vizinho após as 22h, dificultando o descanso.',
+                'category' => 'noise',
+                'title' => 'Barulho Excessivo',
+                'description' => 'Som alto vindo do apartamento vizinho após as 22h, dificultando o descanso.',
                 'status' => 'open',
                 'priority' => 'high',
-                'media' => [['type' => 'image', 'url' => 'https://placehold.co/600x400/png?text=Evidencia+1']],
+                'media' => [['type' => 'image', 'label' => 'Evidencia 1']],
             ],
             [
                 'user' => $carla,
                 'unit' => $units[1],
-                'description' => '[Vazamento] Gotejamento constante no encanamento da cozinha, molhando o armário embaixo da pia.',
+                'category' => 'leak',
+                'title' => 'Vazamento',
+                'description' => 'Gotejamento constante no encanamento da cozinha, molhando o armário embaixo da pia.',
                 'status' => 'open',
                 'priority' => 'medium',
             ],
             [
                 'user' => $diego,
                 'unit' => $units[2],
-                'description' => '[Sugestão] Poderia instalar mais lixeiras de reciclagem perto da área da churrasqueira?',
+                'category' => 'other',
+                'title' => 'Sugestão',
+                'description' => 'Poderia instalar mais lixeiras de reciclagem perto da área da churrasqueira?',
                 'status' => 'open',
                 'priority' => 'low',
             ],
@@ -371,20 +379,24 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $carla,
                 'unit' => $units[1],
-                'description' => '[Infiltração] Infiltração no teto do banheiro social, aparentemente vindo do andar de cima.',
+                'category' => 'leak',
+                'title' => 'Infiltração',
+                'description' => 'Infiltração no teto do banheiro social, aparentemente vindo do andar de cima.',
                 'status' => 'in_progress',
                 'priority' => 'high',
                 'admin_response' => 'Já acionamos a equipe de manutenção para verificar o andar superior.',
                 'responded_at' => now()->subHours(1),
                 'media' => [
-                    ['type' => 'image', 'url' => 'https://placehold.co/600x400/png?text=Mancha+no+teto'],
-                    ['type' => 'document', 'url' => 'https://placehold.co/600x800/png?text=Laudo+PDF'],
+                    ['type' => 'image', 'label' => 'Mancha no teto'],
+                    ['type' => 'image', 'label' => 'Laudo'],
                 ],
             ],
             [
                 'user' => $bruno,
                 'unit' => $units[0],
-                'description' => '[Portão] Portão da garagem travando ao abrir, precisa de lubrificação.',
+                'category' => 'maintenance',
+                'title' => 'Portão',
+                'description' => 'Portão da garagem travando ao abrir, precisa de lubrificação.',
                 'status' => 'in_progress',
                 'priority' => 'medium',
                 'admin_response' => 'Equipe de manutenção já está a caminho, previsão de conserto ainda hoje.',
@@ -393,7 +405,9 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $diego,
                 'unit' => $units[2],
-                'description' => '[Pintura] Pintura da fachada descascando perto da entrada do Bloco B.',
+                'category' => 'maintenance',
+                'title' => 'Pintura',
+                'description' => 'Pintura da fachada descascando perto da entrada do Bloco B.',
                 'status' => 'in_progress',
                 'priority' => 'low',
                 'admin_response' => 'Orçamento solicitado a duas empresas, aguardando retorno.',
@@ -404,7 +418,9 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $diego,
                 'unit' => $units[2],
-                'description' => '[Lâmpada] Lâmpada queimada no corredor do 3º andar, próximo ao elevador.',
+                'category' => 'maintenance',
+                'title' => 'Lâmpada',
+                'description' => 'Lâmpada queimada no corredor do 3º andar, próximo ao elevador.',
                 'status' => 'resolved',
                 'priority' => 'low',
                 'admin_response' => 'Lâmpada substituída pela equipe de zeladoria.',
@@ -413,7 +429,9 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $bruno,
                 'unit' => $units[0],
-                'description' => '[Pragas] Formigueiro na área da academia, próximo aos equipamentos.',
+                'category' => 'cleaning',
+                'title' => 'Pragas',
+                'description' => 'Formigueiro na área da academia, próximo aos equipamentos.',
                 'status' => 'resolved',
                 'priority' => 'medium',
                 'admin_response' => 'Dedetização realizada nesta semana, problema resolvido.',
@@ -422,7 +440,9 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $carla,
                 'unit' => $units[1],
-                'description' => '[Vazamento] Vazamento no registro geral do Bloco A foi identificado e reparado.',
+                'category' => 'leak',
+                'title' => 'Vazamento',
+                'description' => 'Vazamento no registro geral do Bloco A foi identificado e reparado.',
                 'status' => 'resolved',
                 'priority' => 'high',
                 'admin_response' => 'Encanador contratado, reparo concluído e testado sem novos vazamentos.',
@@ -433,7 +453,9 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $bruno,
                 'unit' => $units[0],
-                'description' => '[Barulho] Reclamação de obra em horário não permitido no fim de semana.',
+                'category' => 'noise',
+                'title' => 'Barulho',
+                'description' => 'Reclamação de obra em horário não permitido no fim de semana.',
                 'status' => 'closed',
                 'priority' => 'medium',
                 'admin_response' => 'Morador responsável foi notificado e o caso foi encerrado sem novas ocorrências.',
@@ -442,7 +464,9 @@ class DatabaseSeeder extends Seeder
             [
                 'user' => $diego,
                 'unit' => $units[2],
-                'description' => '[Elevador] Elevador social apresentando ruído estranho ao subir.',
+                'category' => 'maintenance',
+                'title' => 'Elevador',
+                'description' => 'Elevador social apresentando ruído estranho ao subir.',
                 'status' => 'closed',
                 'priority' => 'high',
                 'admin_response' => 'Manutenção da empresa terceirizada concluída, elevador revisado e liberado.',
@@ -459,7 +483,8 @@ class DatabaseSeeder extends Seeder
                 [
                     'condominium_id' => $condo->id,
                     'user_id' => $data['user']->id,
-                    'category' => 'WhatsApp',
+                    'category' => $data['category'],
+                    'title' => $data['title'],
                     'status' => $data['status'],
                     'priority' => $data['priority'],
                     'admin_response' => $data['admin_response'] ?? null,
@@ -468,15 +493,39 @@ class DatabaseSeeder extends Seeder
             );
 
             foreach ($data['media'] ?? [] as $media) {
-                OccurrenceMedia::firstOrCreate([
-                    'occurrence_id' => $occurrence->id,
-                    'media_url' => $media['url'],
-                ], [
-                    'media_type' => $media['type'],
-                    'uploaded_at' => now(),
-                ]);
+                $this->seedMedia($occurrence, $media['type'], $media['label']);
             }
         }
+    }
+
+    /**
+     * A placeholder PNG on the private disk, as the bot stores photos (#11).
+     */
+    private function seedMedia(Occurrence $occurrence, string $type, string $label): void
+    {
+        $path = "condos/{$occurrence->condominium_id}/occurrences/{$occurrence->id}/seed-".Str::slug($label).'.png';
+
+        if (OccurrenceMedia::where('occurrence_id', $occurrence->id)->where('path', $path)->exists()) {
+            return;
+        }
+
+        $image = imagecreatetruecolor(600, 400);
+        imagefill($image, 0, 0, imagecolorallocate($image, 203, 213, 225));
+        imagestring($image, 5, 20, 190, $label, imagecolorallocate($image, 30, 41, 59));
+        ob_start();
+        imagepng($image);
+        $png = ob_get_clean();
+
+        Storage::disk(OccurrenceMedia::DISK)->put($path, $png);
+
+        OccurrenceMedia::create([
+            'occurrence_id' => $occurrence->id,
+            'path' => $path,
+            'media_type' => $type,
+            'mime_type' => 'image/png',
+            'size_bytes' => strlen($png),
+            'uploaded_at' => now(),
+        ]);
     }
 
     private function makeUser(

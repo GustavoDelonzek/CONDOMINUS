@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\OccurrenceCategory;
 use App\Models\Condominium;
 use App\Models\Occurrence;
 use App\Models\Unit;
@@ -28,7 +29,7 @@ class OccurrenceFactory extends Factory
                 'condominium_id' => $attributes['condominium_id'],
             ]),
             'user_id' => User::factory(),
-            'category' => 'WhatsApp',
+            'category' => OccurrenceCategory::MAINTENANCE,
             'description' => fake()->sentence(),
             'status' => 'open',
             'priority' => 'medium',

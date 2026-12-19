@@ -67,13 +67,13 @@ it('opens a conversation at the menu on the first message, counting it', functio
 });
 
 it('records a completed occurrence and continues in a new conversation', function () {
-    engineAnaSays('oi', '1', 'Vazamento', 'Água no teto', 'pular');
+    engineAnaSays('oi', '1', 'Vazamento', 'Água no teto', 'pular', '1');
 
     $done = BotConversation::whereNotNull('ended_at')->sole();
     expect($done)
         ->flow->toBe(BotFlow::OCCURRENCE)
         ->outcome->toBe(ConversationOutcome::COMPLETED)
-        ->message_count->toBe(5)
+        ->message_count->toBe(6)
         ->invalid_input_count->toBe(0)
         ->and(engineOpenConversation())
         ->state->toBe(BotState::ANYTHING_ELSE)
@@ -82,11 +82,11 @@ it('records a completed occurrence and continues in a new conversation', functio
 });
 
 it('keeps the answers of the flow in the conversation data', function () {
-    engineAnaSays('oi', '1', 'Vazamento', 'Água no teto');
+    engineAnaSays('oi', '1', 'Vazamento', 'Água no teto', 'pular');
 
     expect(engineOpenConversation())
-        ->state->toBe(BotState::OCCURRENCE_PHOTO)
-        ->data->toEqual(['title' => 'Vazamento', 'description' => 'Água no teto']);
+        ->state->toBe(BotState::OCCURRENCE_CONFIRM)
+        ->data->toEqual(['category' => 'leak', 'description' => 'Água no teto']);
 });
 
 it('counts invalid inputs', function () {
@@ -95,7 +95,7 @@ it('counts invalid inputs', function () {
     expect(engineOpenConversation())
         ->invalid_input_count->toBe(2)
         ->message_count->toBe(4)
-        ->state->toBe(BotState::OCCURRENCE_TITLE);
+        ->state->toBe(BotState::OCCURRENCE_CATEGORY);
 });
 
 it('records a cancelled flow', function () {
@@ -109,12 +109,13 @@ it('records a cancelled flow', function () {
         ->and(Occurrence::count())->toBe(0);
 });
 
-it('records a handoff', function () {
-    engineAnaSays('oi', '4');
+it('records a message to the syndic as a completed task (#12)', function () {
+    engineAnaSays('oi', '4', 'Preciso falar sobre a garagem', '1');
 
-    expect(BotConversation::sole())
+    expect(BotConversation::whereNotNull('ended_at')->sole())
         ->flow->toBe(BotFlow::HANDOFF)
-        ->outcome->toBe(ConversationOutcome::HANDOFF);
+        ->outcome->toBe(ConversationOutcome::COMPLETED)
+        ->and(engineOpenConversation()->state)->toBe(BotState::ANYTHING_ELSE);
 });
 
 it('records "não" after a task as the end of an empty conversation', function () {

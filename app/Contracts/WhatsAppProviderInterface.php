@@ -2,6 +2,8 @@
 
 namespace App\Contracts;
 
+use App\Services\WhatsApp\MediaFile;
+
 interface WhatsAppProviderInterface
 {
     /**
@@ -21,6 +23,14 @@ interface WhatsAppProviderInterface
      * failure), so the sending job can retry or mark it failed (#36).
      */
     public function sendMessage(string $instance, string $to, string $text): ?string;
+
+    /**
+     * The file of the media message $messageId (the message_id given by
+     * extractPayloadData) received by $instance (#11).
+     *
+     * Throws when the provider does not deliver it, so the caller can retry.
+     */
+    public function downloadMedia(string $instance, string $messageId): MediaFile;
 
     public function createInstance(string $instance): array;
 

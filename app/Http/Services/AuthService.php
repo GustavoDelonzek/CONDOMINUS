@@ -62,6 +62,7 @@ class AuthService
                 'condominium_id' => $data['condominium_id'],
                 'unit_id' => $data['unit_id'] ?? null,
                 'role' => $data['role'],
+                'notify_new_occurrences' => (bool) ($data['notify_new_occurrences'] ?? true),
             ]);
             DB::commit();
         } catch (\Exception $e) {
