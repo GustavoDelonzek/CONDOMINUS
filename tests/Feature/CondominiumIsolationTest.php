@@ -122,7 +122,7 @@ test('syndic of A cannot show, update or delete a resource of B by id', function
     $before = $record->fresh()->toArray();
     $uri = '/api/v1/'.$resource.'/'.$record->id;
 
-    actingAsSyndic($this->condoA, $this->syndicA)->getJson($uri)->assertForbidden(); // #45: target is 404.
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->getJson($uri)->assertForbidden(); // #45: target is 404.
     actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->putJson($uri, $payload)->assertForbidden(); // #45
     actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->patchJson($uri, $payload)->assertForbidden(); // #45
     actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->deleteJson($uri)->assertForbidden(); // #45
@@ -138,7 +138,7 @@ test('syndic of A cannot show, update or delete a resource of B by id', function
 test('syndic of A cannot change the status of a reservation of B', function () {
     $reservation = Reservation::factory()->create(['condominium_id' => $this->condoB->id]);
 
-    actingAsSyndic($this->condoA, $this->syndicA)
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->patchJson('/api/v1/reservations/'.$reservation->id, ['status' => 'confirmed'])
         ->assertForbidden(); // #45: target is 404.
 
@@ -148,7 +148,7 @@ test('syndic of A cannot change the status of a reservation of B', function () {
 test('syndic of A cannot change the status of an occurrence of B', function () {
     $occurrence = Occurrence::factory()->create(['condominium_id' => $this->condoB->id]);
 
-    actingAsSyndic($this->condoA, $this->syndicA)
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->patchJson('/api/v1/occurrences/'.$occurrence->id, [
             'status' => 'resolved',
             'admin_response' => 'Hijacked',
@@ -166,25 +166,27 @@ test('syndic of A cannot change the status of an occurrence of B', function () {
 |--------------------------------------------------------------------------
 */
 
-test('syndic of A cannot create units or common areas in B via condominium_id', function (string $uri, Closure $payload) {
-    actingAsSyndic($this->condoA, $this->syndicA)
+test('syndic of A cannot create units or common areas in B via condominium_id', function (string $uri, string $model, Closure $payload) {
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->postJson($uri, $payload($this->condoB))
         ->assertForbidden();
+
+    expect($model::query()->where('condominium_id', $this->condoB->id)->exists())->toBeFalse();
 })->with([
-    'units' => ['/api/v1/units', fn (Condominium $condo) => [
+    'units' => ['/api/v1/units', Unit::class, fn (Condominium $condo) => [
         'condominium_id' => $condo->id,
         'block_id' => Block::factory()->create(['condominium_id' => $condo->id])->id,
         'number' => '101',
         'floor' => '1',
     ]],
-    'common areas' => ['/api/v1/common-areas', fn (Condominium $condo) => [
+    'common areas' => ['/api/v1/common-areas', CommonArea::class, fn (Condominium $condo) => [
         'condominium_id' => $condo->id,
         'name' => 'Salão',
     ]],
 ]);
 
 test('block store ignores condominium_id in the body and creates in A', function () {
-    actingAsSyndic($this->condoA, $this->syndicA)
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->postJson('/api/v1/blocks', ['name' => 'Bloco X', 'condominium_id' => $this->condoB->id])
         ->assertCreated();
 
@@ -194,7 +196,7 @@ test('block store ignores condominium_id in the body and creates in A', function
 test('syndic of A cannot create a unit in A attached to a block of B', function () {
     $blockB = Block::factory()->create(['condominium_id' => $this->condoB->id]);
 
-    $response = actingAsSyndic($this->condoA, $this->syndicA)
+    $response = actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->postJson('/api/v1/units', [
             'condominium_id' => $this->condoA->id,
             'block_id' => $blockB->id,
@@ -216,7 +218,7 @@ test('listings only return rows of the current condominium', function (string $u
     $ownIds = $model::factory()->count(2)->create(['condominium_id' => $this->condoA->id])->pluck('id')->all();
     $model::factory()->count(3)->create(['condominium_id' => $this->condoB->id]);
 
-    $response = actingAsSyndic($this->condoA, $this->syndicA)
+    $response = actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->getJson($uri)
         ->assertOk()
         ->assertJsonPath('meta.total', 2);
@@ -244,7 +246,7 @@ test('whatsapp messages only list logs of the current condominium', function () 
     $log($this->condoB);
     $log($this->condoB);
 
-    actingAsSyndic($this->condoA, $this->syndicA)
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->getJson('/api/v1/whatsapp/messages')
         ->assertOk()
         ->assertJsonPath('meta.total', 1)
@@ -259,7 +261,7 @@ test('filters pointing to B do not widen the listing', function (string $uri) {
 
     $uri = strtr($uri, ['{block}' => $blockB->id, '{area}' => $areaB->id]);
 
-    actingAsSyndic($this->condoA, $this->syndicA)
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->getJson($uri)
         ->assertOk()
         ->assertJsonPath('meta.total', 0);
@@ -269,7 +271,7 @@ test('filters pointing to B do not widen the listing', function (string $uri) {
 ]);
 
 test('condominium_id filter of B is rejected on blocks and units', function (string $uri) {
-    actingAsSyndic($this->condoA, $this->syndicA)
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->getJson($uri.'?condominium_id='.$this->condoB->id)
         ->assertForbidden();
 })->with([
@@ -296,7 +298,7 @@ test('whatsapp instance status does not expose the instance of B', function () {
     $provider->shouldNotReceive('getConnectionState');
     app()->instance(WhatsAppProviderInterface::class, $provider);
 
-    actingAsSyndic($this->condoA, $this->syndicA)
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->getJson('/api/v1/whatsapp/instance')
         ->assertOk()
         ->assertJsonPath('status', 'not_configured')
@@ -321,7 +323,7 @@ test('whatsapp connect creates the instance of A and leaves B untouched', functi
     $provider->shouldReceive('getQrCode')->once()->with($nameA)->andReturn('qr-a');
     app()->instance(WhatsAppProviderInterface::class, $provider);
 
-    actingAsSyndic($this->condoA, $this->syndicA)
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->postJson('/api/v1/whatsapp/instance')
         ->assertOk()
         ->assertJsonPath('qrcode', 'qr-a');
