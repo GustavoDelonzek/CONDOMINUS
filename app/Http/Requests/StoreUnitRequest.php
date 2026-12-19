@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Traits\HasCondominiumContext;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreUnitRequest extends FormRequest
 {
@@ -18,8 +19,12 @@ class StoreUnitRequest extends FormRequest
     {
         return [
             'condominium_id' => 'required|exists:condominiums,id',
-            'block_id' => 'required|exists:blocks,id',
-            'number' => 'required|string', //TODO: unique baseado no condominium e block id
+            'block_id' => [
+                'required',
+                // The block must belong to the same condominium as the unit.
+                Rule::exists('blocks', 'id')->where('condominium_id', $this->input('condominium_id')),
+            ],
+            'number' => 'required|string', // TODO: unique baseado no condominium e block id
             'floor' => 'required|string',
         ];
     }

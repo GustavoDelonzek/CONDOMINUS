@@ -206,7 +206,7 @@ test('syndic of A cannot create a unit in A attached to a block of B', function 
 
     expect($response->status())->not->toBe(201)
         ->and(Unit::query()->where('block_id', $blockB->id)->exists())->toBeFalse();
-})->skip('LEAK (#49): POST /units accepts a block_id of another condominium (StoreUnitRequest only checks `exists:blocks,id` and UnitService does not compare the block condominium), creating a unit in A linked to a block of B. Not fixed here: reported for #45.');
+});
 
 /*
 |--------------------------------------------------------------------------
