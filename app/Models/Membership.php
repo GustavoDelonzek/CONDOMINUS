@@ -21,7 +21,15 @@ class Membership extends Model
         'role',
         'relationship',
         'is_active',
+        'notify_new_occurrences',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'notify_new_occurrences' => 'boolean',
+        ];
+    }
 
     public function user(): BelongsTo
     {

@@ -51,6 +51,8 @@ class CreateUserRequest extends FormRequest
                 'confirmed',
             ],
             'role' => ['required', 'string', 'in:company_admin,syndic,resident'],
+            // A syndic is told on WhatsApp of new occurrences unless false (#51).
+            'notify_new_occurrences' => ['sometimes', 'boolean'],
             'condominium_id' => [
                 'bail',
                 'required',

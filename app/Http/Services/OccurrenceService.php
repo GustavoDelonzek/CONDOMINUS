@@ -4,10 +4,12 @@ namespace App\Http\Services;
 
 use App\Enums\MessageStatus;
 use App\Enums\OccurrenceActor;
+use App\Enums\OccurrenceCategory;
 use App\Enums\OccurrenceEventType;
 use App\Enums\OccurrenceStatus;
 use App\Http\Enums\EnumRoleUser;
 use App\Jobs\SendOccurrenceNotification;
+use App\Jobs\SendWhatsAppMessages;
 use App\Models\Membership;
 use App\Models\MessageLog;
 use App\Models\Occurrence;
@@ -18,11 +20,16 @@ use App\Services\WhatsApp\OutgoingMessage;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 class OccurrenceService
 {
+    /** Characters of the description repeated in the message to the syndic. */
+    private const SYNDIC_EXCERPT = 200;
+
     public function getAllOccurrences(array $filters): LengthAwarePaginator
     {
         $membership = data_get($filters, 'membership');
@@ -306,6 +313,95 @@ class OccurrenceService
 
         SendOccurrenceNotification::dispatch($instanceName, $message, $occurrence->id, $triggerIds)
             ->onQueue('notifications');
+    }
+
+    /**
+     * Tell the condominium's syndics on WhatsApp of a new occurrence,
+     * "Falar com o síndico" (category Atendimento) included (#51): every
+     * active syndic membership with a phone and the notice on. Goes through
+     * the reliable sending (#36), once the caller's transaction commits.
+     * With no one to tell, or no WhatsApp instance, it is logged and the
+     * occurrence stays registered: the syndic still sees it in the panel.
+     *
+     * Returns how many syndics the message was queued for.
+     */
+    public function notifySyndics(Occurrence $occurrence): int
+    {
+        $syndics = User::whereNotNull('phone_number')
+            ->whereHas('memberships', fn ($query) => $query
+                ->where('condominium_id', $occurrence->condominium_id)
+                ->where('role', EnumRoleUser::SYNDIC->value)
+                ->where('is_active', true)
+                ->where('notify_new_occurrences', true))
+            ->get();
+
+        if ($syndics->isEmpty()) {
+            Log::warning('No syndic to tell of a new occurrence', [
+                'occurrence_id' => $occurrence->id,
+                'condominium_id' => $occurrence->condominium_id,
+            ]);
+
+            return 0;
+        }
+
+        $instanceName = WhatsappInstance::where('condominium_id', $occurrence->condominium_id)
+            ->value('instance_id');
+
+        if (! $instanceName) {
+            Log::warning('Syndic not told of a new occurrence: condominium has no WhatsApp instance', [
+                'occurrence_id' => $occurrence->id,
+                'condominium_id' => $occurrence->condominium_id,
+            ]);
+
+            return 0;
+        }
+
+        $text = self::syndicNotificationText($occurrence);
+
+        foreach ($syndics as $syndic) {
+            $to = $syndic->wa_jid ?? ltrim($syndic->phone_number, '+');
+            $message = OutgoingMessage::logged($occurrence->condominium_id, $syndic->id, $to, $text);
+
+            // One job per syndic: a number that fails does not hold the others back.
+            SendWhatsAppMessages::dispatch($instanceName, [$message])
+                ->onQueue('notifications')
+                ->afterCommit();
+        }
+
+        return $syndics->count();
+    }
+
+    /**
+     * *Nova ocorrência OC-42*
+     * Assunto: Vazamento
+     * Unidade: Bloco A - 101
+     * "Água pingando no teto da garagem"
+     *
+     * Responda pelo painel.
+     */
+    public static function syndicNotificationText(Occurrence $occurrence): string
+    {
+        $heading = $occurrence->category === OccurrenceCategory::SERVICE
+            ? 'Nova mensagem ao síndico'
+            : 'Nova ocorrência';
+
+        $unit = $occurrence->unit()->with('block')->first();
+        $unitLabel = match (true) {
+            $unit === null => '—',
+            $unit->block !== null => "{$unit->block->name} - {$unit->number}",
+            default => "Unidade {$unit->number}",
+        };
+
+        $excerpt = Str::limit(Str::squish((string) $occurrence->description), self::SYNDIC_EXCERPT, '…');
+
+        return implode("\n", [
+            "*{$heading} {$occurrence->protocol}*",
+            "Assunto: {$occurrence->category->label()}",
+            "Unidade: {$unitLabel}",
+            "\"{$excerpt}\"",
+            '',
+            'Responda pelo painel.',
+        ]);
     }
 
     /**

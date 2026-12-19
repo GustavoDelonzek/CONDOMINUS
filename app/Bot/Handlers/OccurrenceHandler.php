@@ -10,6 +10,7 @@ use App\Bot\Messages;
 use App\Bot\Options;
 use App\Bot\Transition;
 use App\Enums\OccurrenceCategory;
+use App\Http\Services\OccurrenceService;
 use App\Models\BotConversation;
 use App\Models\Occurrence;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,8 @@ class OccurrenceHandler implements StateHandler
         0 => ['sim', 's', 'ok', 'confirmo', 'pode registrar'],
         1 => ['nao', 'n'],
     ];
+
+    public function __construct(private readonly OccurrenceService $occurrences) {}
 
     public static function categoryPrompt(): string
     {
@@ -144,6 +147,9 @@ class OccurrenceHandler implements StateHandler
             'description' => $data['description'],
             'status' => 'open',
         ]));
+
+        // Sent once the engine's transaction commits (#51).
+        $this->occurrences->notifySyndics($occurrence);
 
         return Transition::reply(
             "Ocorrência registrada com sucesso!\n*Protocolo:* {$occurrence->protocol}\n"
