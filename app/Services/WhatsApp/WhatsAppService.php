@@ -31,7 +31,8 @@ class WhatsAppService
         }
 
         try {
-            ProcessWhatsAppMessage::dispatch($messageData, $instance->condominium_id, $instance->instance_id);
+            ProcessWhatsAppMessage::dispatch($messageData, $instance->condominium_id, $instance->instance_id)
+                ->onQueue('bot');
         } catch (Throwable $e) {
             // Not queued: free the key so the provider's redelivery goes through.
             if ($dedupKey) {

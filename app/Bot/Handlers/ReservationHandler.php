@@ -13,6 +13,7 @@ use App\Models\CommonArea;
 use App\Models\Reservation;
 use App\Support\LocalDate;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -72,6 +73,10 @@ class ReservationHandler implements StateHandler
             // A savepoint: a failed insert must not abort the transaction
             // the engine saves the conversation in.
             return DB::transaction(fn () => $this->book($conversation, $time, $context));
+        } catch (DeadlockException $e) {
+            // Not rolled back to the savepoint: the whole transaction is
+            // aborted, so the engine cannot go on with it.
+            throw $e;
         } catch (Throwable $e) {
             report($e);
 

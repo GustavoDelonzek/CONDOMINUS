@@ -205,3 +205,31 @@ it('gives up after requeueing a few times', function () {
     expect(fn () => $job->handle())->toThrow(Illuminate\Contracts\Cache\LockTimeoutException::class);
     Queue::assertNothingPushed();
 });
+
+it('drops an unanswered "anything else?" instead of counting it as abandoned (#48)', function () {
+    engineAnaSays('oi', '3', 'OC-99');
+
+    $this->travel(31)->minutes();
+    engineAnaSays('oi');
+
+    expect(BotConversation::whereNotNull('ended_at')->sole()->flow)->toBe(BotFlow::PROTOCOL)
+        ->and(BotConversation::count())->toBe(2)
+        ->and(BotConversation::where('outcome', ConversationOutcome::ABANDONED)->count())->toBe(0);
+});
+
+it('processes resident messages on the bot queue', function () {
+    Queue::fake();
+    $instance = App\Models\WhatsappInstance::create([
+        'condominium_id' => $this->condo->id,
+        'instance_id' => 'condo-a',
+        'instance_token' => 'token',
+        'status' => 'open',
+    ]);
+
+    app(App\Services\WhatsApp\WhatsAppService::class)->handleIncomingWebhook([
+        'event' => 'messages.upsert',
+        'data' => ['key' => ['remoteJid' => ENGINE_ANA_JID, 'id' => 'ABC'], 'message' => ['conversation' => 'oi']],
+    ], $instance);
+
+    Queue::assertPushedOn('bot', ProcessWhatsAppMessage::class);
+});

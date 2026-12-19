@@ -62,7 +62,15 @@ class ProcessWhatsAppMessage implements ShouldQueue
         try {
             // Two messages typed in a row may run on two workers: the second
             // waits for the first, so the conversation moves one step at a time.
-            Cache::lock($this->lockKey(), 60)->block(config('bot.lock_wait', self::LOCK_WAIT), fn () => $this->process());
+            Cache::lock($this->lockKey(), 60)->block(config('bot.lock_wait', self::LOCK_WAIT), function () {
+                try {
+                    $this->process();
+                } finally {
+                    // Still holding the lock: these replies are queued before
+                    // those of the next message.
+                    $this->flushOutbox();
+                }
+            });
         } catch (LockTimeoutException $e) {
             // Nothing was done yet: try again later as a new job, since this
             // one is not retried. Gives up after a few rounds.
@@ -72,13 +80,18 @@ class ProcessWhatsAppMessage implements ShouldQueue
             self::dispatch($this->messageData, $this->condominiumId, $this->instanceName, $this->requeues + 1)
                 ->onQueue($this->queue)
                 ->delay(5);
-        } finally {
-            // Replies leave in one job, in order, even if processing broke
-            // halfway: the resident still gets what was already answered.
-            if ($this->outbox !== []) {
-                SendWhatsAppMessages::dispatch($this->instanceName, $this->outbox)->onQueue('bot');
-                $this->outbox = [];
-            }
+        }
+    }
+
+    /**
+     * Replies leave in one job, in order, even if processing broke halfway:
+     * the resident still gets what was already answered.
+     */
+    private function flushOutbox(): void
+    {
+        if ($this->outbox !== []) {
+            SendWhatsAppMessages::dispatch($this->instanceName, $this->outbox)->onQueue('bot');
+            $this->outbox = [];
         }
     }
 

@@ -10,6 +10,7 @@ use App\Bot\Handlers\ReservationHandler;
 use App\Bot\Handlers\StateHandler;
 use App\Models\BotConversation;
 use App\Models\Membership;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -45,11 +46,10 @@ class BotEngine
             }
 
             if (! $conversation) {
-                $conversation = $this->start($membership, $phone, BotState::MENU);
-                $conversation->touchActivity();
-                $conversation->save();
-
-                return [Messages::MENU];
+                $conversation = $this->start($membership, $phone);
+                if ($conversation->wasRecentlyCreated) {
+                    return [Messages::MENU];
+                }
             }
 
             $transition = $this->handlerFor($conversation->state)->handle($conversation, $input, $context);
@@ -65,13 +65,16 @@ class BotEngine
      */
     private function openConversation(string $condominiumId, string $phone): ?BotConversation
     {
+        // The row lock backs the job's cache lock: if that one is lost,
+        // two workers still take turns here.
         $conversation = BotConversation::open()
             ->where('condominium_id', $condominiumId)
             ->where('phone', $phone)
+            ->lockForUpdate()
             ->first();
 
         if ($conversation?->isExpired()) {
-            $conversation->close(ConversationOutcome::ABANDONED);
+            $conversation->expire();
 
             return null;
         }
@@ -79,15 +82,33 @@ class BotEngine
         return $conversation;
     }
 
-    private function start(Membership $membership, string $phone, BotState $state): BotConversation
+    /**
+     * Open a conversation at the menu, counting the first message. If
+     * another worker opened one in the meantime (only when the cache lock
+     * was lost), return that one instead, for the message to be handled
+     * in it.
+     */
+    private function start(Membership $membership, string $phone): BotConversation
     {
-        return BotConversation::create([
-            'condominium_id' => $membership->condominium_id,
-            'user_id' => $membership->user_id,
-            'unit_id' => $membership->unit_id,
-            'phone' => $phone,
-            'state' => $state,
-        ]);
+        try {
+            // A savepoint: the unique violation must not abort the outer transaction.
+            return DB::transaction(function () use ($membership, $phone) {
+                $conversation = BotConversation::create([
+                    'condominium_id' => $membership->condominium_id,
+                    'user_id' => $membership->user_id,
+                    'unit_id' => $membership->unit_id,
+                    'phone' => $phone,
+                    'state' => BotState::MENU,
+                ]);
+                $conversation->touchActivity();
+                $conversation->save();
+
+                return $conversation;
+            });
+        } catch (UniqueConstraintViolationException) {
+            return $this->openConversation($membership->condominium_id, $phone)
+                ?? throw new \RuntimeException('Open conversation vanished.');
+        }
     }
 
     private function apply(BotConversation $conversation, Transition $transition): void
