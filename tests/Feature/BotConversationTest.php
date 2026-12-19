@@ -7,6 +7,7 @@ use App\Models\BotConversation;
 use App\Models\Condominium;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-12-19 10:00', 'America/Sao_Paulo'));
@@ -86,6 +87,58 @@ it('ends a completed conversation now', function () {
     expect($conversation->fresh()->ended_at->equalTo(now()))->toBeTrue();
 });
 
+it('closes a conversation only once', function () {
+    $conversation = BotConversation::factory()->create();
+
+    expect($conversation->close(ConversationOutcome::COMPLETED))->toBeTrue()
+        ->and($conversation->close(ConversationOutcome::ABANDONED))->toBeFalse()
+        ->and($conversation->fresh()->outcome)->toBe(ConversationOutcome::COMPLETED);
+});
+
+it('saves pending changes together with the close', function () {
+    $conversation = BotConversation::factory()->create();
+
+    $conversation->touchActivity();
+    $conversation->close(ConversationOutcome::CANCELLED);
+
+    expect($conversation->fresh()->message_count)->toBe(1);
+});
+
+it('does not abandon a conversation that is not idle', function () {
+    $conversation = BotConversation::factory()->create();
+
+    expect($conversation->close(ConversationOutcome::ABANDONED))->toBeFalse()
+        ->and($conversation->fresh()->isOpen())->toBeTrue();
+});
+
+it('does not let a stale copy abandon a conversation the resident just used', function () {
+    $conversation = BotConversation::factory()->create();
+    $this->travel(31)->minutes();
+    $stale = BotConversation::expired()->sole();
+
+    // The resident writes before the sweep gets to it.
+    $conversation->touchActivity();
+    $conversation->save();
+
+    expect($stale->close(ConversationOutcome::ABANDONED))->toBeFalse()
+        ->and($stale->isOpen())->toBeTrue()
+        ->and($conversation->fresh()->isOpen())->toBeTrue();
+});
+
+it('does not list ended conversations as expired', function () {
+    BotConversation::factory()->create()->close(ConversationOutcome::COMPLETED);
+    $this->travel(1)->hours();
+
+    expect(BotConversation::expired()->count())->toBe(0);
+});
+
+it('stores empty data as a JSON object', function () {
+    $conversation = BotConversation::factory()->create(['data' => []]);
+
+    expect(DB::table('bot_conversations')->value(DB::raw('jsonb_typeof(data)')))->toBe('object')
+        ->and($conversation->fresh()->data)->toBe([]);
+});
+
 it('allows a new conversation once the previous one ended', function () {
     $first = BotConversation::factory()->create(['phone' => '5541977776666']);
     $first->close(ConversationOutcome::COMPLETED);
@@ -126,3 +179,9 @@ it('refuses an ended conversation without an outcome', function () {
 
     $conversation->forceFill(['ended_at' => now()])->save();
 })->throws(QueryException::class, 'bot_conversations_outcome_when_ended');
+
+it('keeps the telemetry when someone tries to hard delete the user', function () {
+    $conversation = BotConversation::factory()->create();
+
+    $conversation->user->forceDelete();
+})->throws(QueryException::class, 'bot_conversations_user_id_foreign');

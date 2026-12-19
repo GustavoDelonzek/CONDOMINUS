@@ -7,10 +7,12 @@ use App\Bot\BotState;
 use App\Bot\ConversationOutcome;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 /**
  * One attempt at a task in the WhatsApp bot (#43): it starts at the menu
@@ -45,7 +47,6 @@ class BotConversation extends Model
             'state' => BotState::class,
             'flow' => BotFlow::class,
             'outcome' => ConversationOutcome::class,
-            'data' => 'array',
             'started_at' => 'immutable_datetime',
             'last_activity_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
@@ -105,16 +106,60 @@ class BotConversation extends Model
     }
 
     /**
-     * End the conversation. An abandoned one ends when it expired, not when
-     * it was noticed, so its duration is not inflated.
+     * Answers collected so far in the flow. Always a JSON object in the
+     * database, also when empty: json_encode([]) would write an array.
      */
-    public function close(ConversationOutcome $outcome): void
+    protected function data(): Attribute
     {
+        return Attribute::make(
+            get: fn (?string $value) => $value === null ? [] : json_decode($value, true),
+            set: fn (?array $value) => $value ? json_encode($value) : '{}',
+        );
+    }
+
+    /**
+     * End the conversation, saving any pending change with it. Returns
+     * false, and reloads the row, when it was already ended elsewhere: a
+     * conversation is closed once, by whoever gets there first.
+     *
+     * An abandoned conversation ends at its deadline, not when it was
+     * noticed, so its duration is not inflated; and only if it is still
+     * idle in the database, so a sweep holding a stale copy cannot close
+     * one the resident has just written to.
+     */
+    public function close(ConversationOutcome $outcome): bool
+    {
+        if (! $this->isOpen()) {
+            return false;
+        }
+
+        $now = CarbonImmutable::now();
+        $abandoned = $outcome === ConversationOutcome::ABANDONED;
+
         $this->outcome = $outcome;
-        $this->ended_at = $outcome === ConversationOutcome::ABANDONED
-            ? $this->expires_at
-            : CarbonImmutable::now();
-        $this->save();
+        $this->ended_at = $abandoned ? $this->expires_at : $now;
+        $this->updated_at = $now;
+
+        $attributes = $this->getDirty();
+        $query = static::query()->whereKey($this->getKey())->whereNull('ended_at');
+        if ($abandoned) {
+            $attributes['ended_at'] = DB::raw('expires_at');
+            $query->where('expires_at', '<=', $now);
+        }
+
+        if ($query->update($attributes) !== 1) {
+            $this->refresh();
+
+            return false;
+        }
+
+        if ($abandoned) {
+            $this->refresh();
+        } else {
+            $this->syncOriginal();
+        }
+
+        return true;
     }
 
     public function condominium(): BelongsTo

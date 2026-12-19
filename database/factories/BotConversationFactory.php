@@ -25,7 +25,6 @@ class BotConversationFactory extends Factory
             'user_id' => User::factory(),
             'phone' => '55419'.fake()->unique()->numerify('########'),
             'state' => BotState::MENU,
-            'data' => [],
         ];
     }
 }

@@ -17,7 +17,8 @@ return new class extends Migration
         Schema::create('bot_conversations', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->foreignUuid('condominium_id')->constrained('condominiums')->cascadeOnDelete();
-            $table->foreignUuid('user_id')->constrained()->cascadeOnDelete();
+            // Restrict: a hard delete must not erase the evaluation data (#48).
+            $table->foreignUuid('user_id')->constrained()->restrictOnDelete();
             $table->foreignUuid('unit_id')->nullable()->constrained()->nullOnDelete();
             // Digits as WhatsApp sends them, used to reply.
             $table->string('phone');
@@ -38,11 +39,16 @@ return new class extends Migration
             $table->timestampsTz();
 
             $table->index(['condominium_id', 'started_at']);
-            $table->index('expires_at');
+            $table->index('user_id');
         });
 
         // At most one open conversation per number in each condominium.
         DB::statement('CREATE UNIQUE INDEX bot_conversations_one_open ON bot_conversations (condominium_id, phone) WHERE ended_at IS NULL');
+
+        // Sweep of idle conversations: only open rows matter.
+        DB::statement('CREATE INDEX bot_conversations_open_expires ON bot_conversations (expires_at) WHERE ended_at IS NULL');
+
+        DB::statement("ALTER TABLE bot_conversations ADD CONSTRAINT bot_conversations_data_object CHECK (jsonb_typeof(data) = 'object')");
 
         // An ended conversation has an outcome, an open one has none.
         DB::statement('ALTER TABLE bot_conversations ADD CONSTRAINT bot_conversations_outcome_when_ended CHECK ((ended_at IS NULL) = (outcome IS NULL))');
