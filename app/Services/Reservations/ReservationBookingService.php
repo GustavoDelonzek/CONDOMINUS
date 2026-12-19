@@ -23,12 +23,6 @@ use InvalidArgumentException;
  */
 class ReservationBookingService
 {
-    /**
-     * Statuses that hold a period of the area: ReservationStatus::holding(),
-     * the statuses of the exclusion constraint reservations_no_overlap (#10).
-     */
-    public const ACTIVE_STATUSES = ['pending', 'confirmed', 'blocked'];
-
     /** Postgres: a row conflicts with another under an exclusion constraint. */
     private const EXCLUSION_VIOLATION = '23P01';
 
@@ -93,7 +87,7 @@ class ReservationBookingService
 
         $taken = Reservation::query()
             ->where('common_area_id', $area->id)
-            ->whereIn('status', self::ACTIVE_STATUSES)
+            ->whereIn('status', ReservationStatus::values(ReservationStatus::holding()))
             ->where('start_time', '<', $latestEnd)
             ->where('end_time', '>', $slots[0]->start)
             ->get(['start_time', 'end_time']);
@@ -245,7 +239,7 @@ class ReservationBookingService
     {
         return Reservation::query()
             ->where('common_area_id', $area->id)
-            ->whereIn('status', self::ACTIVE_STATUSES)
+            ->whereIn('status', ReservationStatus::values(ReservationStatus::holding()))
             ->where('start_time', '<', $end)
             ->where('end_time', '>', $start);
     }

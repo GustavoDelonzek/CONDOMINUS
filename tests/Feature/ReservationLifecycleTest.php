@@ -92,7 +92,7 @@ describe('status order', function () {
 
     it('holds the period only while pending, confirmed or blocked, as the constraint does', function () {
         expect(ReservationStatus::values(ReservationStatus::holding()))
-            ->toBe(ReservationBookingService::ACTIVE_STATUSES);
+            ->toBe(['pending', 'confirmed', 'blocked']);
     });
 
     it('labels the new statuses in Portuguese', function () {
@@ -273,6 +273,17 @@ describe('block of the area', function () {
             ->assertUnprocessable()
             ->assertJsonValidationErrors('end_time');
         $this->client->postJson($uri, ['start_time' => '2026-12-18T10:00:00-03:00', 'end_time' => '2026-12-18T12:00:00-03:00'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('end_time');
+    });
+
+    it('reads a time without offset in the condominium zone when checking it ends in the future', function () {
+        $uri = "/api/v1/common-areas/{$this->area->id}/blocks";
+
+        // 12:00 in Sao Paulo is still ahead of 10:00 there, though behind 13:00 UTC.
+        $this->client->postJson($uri, ['start_time' => '2026-12-19T11:00:00', 'end_time' => '2026-12-19T12:00:00'])
+            ->assertCreated();
+        $this->client->postJson($uri, ['start_time' => '2026-12-19T08:00:00', 'end_time' => '2026-12-19T09:00:00'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('end_time');
     });

@@ -15,6 +15,7 @@ use App\Support\ProtocolNumber;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class ReservationService
@@ -168,11 +169,18 @@ class ReservationService
         }
 
         $timezone = $this->booking->timezone($area);
+        $end = CarbonImmutable::parse($data['end_time'], $timezone);
+
+        // Here, not in the request: a time without an offset is local to the
+        // condominium, and the request would read it in the app's zone.
+        if ($end->lessThanOrEqualTo(now())) {
+            throw ValidationException::withMessages(['end_time' => 'O bloqueio precisa terminar no futuro.']);
+        }
 
         $reservation = $this->booking->block(
             $area,
             CarbonImmutable::parse($data['start_time'], $timezone),
-            CarbonImmutable::parse($data['end_time'], $timezone),
+            $end,
             $membership->user_id,
             data_get($data, 'reason'),
         );
