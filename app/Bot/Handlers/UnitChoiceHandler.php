@@ -17,6 +17,8 @@ use App\Models\Unit;
  */
 class UnitChoiceHandler implements StateHandler
 {
+    private const GONE = '(unidade removida)';
+
     /**
      * @param  list<string>  $unitIds
      */
@@ -28,9 +30,11 @@ class UnitChoiceHandler implements StateHandler
     public function handle(BotConversation $conversation, Input $input, BotContext $context): Transition
     {
         $unitIds = $conversation->data['units'] ?? [];
-        $index = Options::pick($input, self::labels($unitIds));
+        $labels = self::labels($unitIds);
+        $index = Options::pick($input, $labels);
 
-        if ($index === null) {
+        // A unit removed since the question was asked is no answer.
+        if ($index === null || $labels[$index] === self::GONE) {
             return Transition::reply('Opção inválida. Responda com o número da unidade.', self::question($unitIds))->invalid();
         }
 
@@ -57,7 +61,7 @@ class UnitChoiceHandler implements StateHandler
         return array_map(function ($id) use ($units) {
             $unit = $units[$id] ?? null;
             if (! $unit) {
-                return '—';
+                return self::GONE;
             }
 
             return $unit->block ? "{$unit->block->name} - {$unit->number}" : "Unidade {$unit->number}";

@@ -23,7 +23,11 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
         // Group chats use a "...@g.us" JID — the bot only talks 1:1 with
         // residents, never inside a group.
         $rawRemoteJid = data_get($payload, 'data.key.remoteJid', data_get($payload, 'data.message.remoteJid'));
-        if ($rawRemoteJid && str_ends_with($rawRemoteJid, '@g.us')) {
+        // Status updates and channels ("status@broadcast", "...@newsletter")
+        // are not conversations either.
+        if ($rawRemoteJid && (str_ends_with($rawRemoteJid, '@g.us')
+            || str_ends_with($rawRemoteJid, '@broadcast')
+            || str_ends_with($rawRemoteJid, '@newsletter'))) {
             return null;
         }
 
@@ -37,12 +41,14 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
 
         $phone = explode('@', $remoteJid)[0];
 
-        $text = data_get($payload, 'data.message.conversation')
-             ?? data_get($payload, 'data.message.extendedTextMessage.text')
-             ?? data_get($payload, 'data.message.message.conversation')
-             ?? data_get($payload, 'data.message.message.extendedTextMessage.text');
+        $message = $this->unwrap(data_get($payload, 'data.message') ?? []);
 
-        $type = $text !== null && $text !== '' ? 'text' : $this->mediaType($payload);
+        // First non-empty: a message may carry an empty "conversation" next
+        // to the real text in extendedTextMessage.
+        $text = collect([data_get($message, 'conversation'), data_get($message, 'extendedTextMessage.text')])
+            ->first(fn ($value) => is_string($value) && trim($value) !== '');
+
+        $type = $text !== null ? 'text' : $this->mediaType($message);
 
         // Reactions, edits, deletions and receipts are not messages to answer.
         if ($phone === '' || $type === null) {
@@ -54,33 +60,61 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
             'jid' => $remoteJid,
             // Media keep their caption, when there is one (#34).
             'type' => $type,
-            'text' => $type === 'text' ? $text : (string) $this->caption($payload),
+            'text' => $type === 'text' ? $text : (string) $this->caption($message),
             // Provider id of the message, for deduplication (#14).
             'message_id' => data_get($payload, 'data.key.id'),
         ];
     }
 
     /**
+     * The message inside the wrappers WhatsApp puts around some of them:
+     * disappearing messages, view once, documents with a caption.
+     */
+    private function unwrap(array $message): array
+    {
+        $wrappers = ['ephemeralMessage', 'viewOnceMessage', 'viewOnceMessageV2', 'viewOnceMessageV2Extension', 'documentWithCaptionMessage'];
+
+        for ($depth = 0; $depth < 3; $depth++) {
+            $inner = null;
+            foreach ($wrappers as $wrapper) {
+                if (is_array($message[$wrapper]['message'] ?? null)) {
+                    $inner = $message[$wrapper]['message'];
+                    break;
+                }
+            }
+            $inner ??= is_array($message['message'] ?? null) ? $message['message'] : null;
+
+            if ($inner === null) {
+                break;
+            }
+            $message = $inner;
+        }
+
+        return $message;
+    }
+
+    /**
      * Kind of a message without text, or null when it is none the bot
      * should answer.
      */
-    private function mediaType(array $payload): ?string
+    private function mediaType(array $message): ?string
     {
-        $message = data_get($payload, 'data.message') ?? [];
         $kinds = [
             'imageMessage' => 'image',
             'audioMessage' => 'audio',
             'pttMessage' => 'audio',
             'stickerMessage' => 'sticker',
             'videoMessage' => 'video',
+            'ptvMessage' => 'video',
             'documentMessage' => 'document',
-            'documentWithCaptionMessage' => 'document',
             'locationMessage' => 'location',
+            'liveLocationMessage' => 'location',
             'contactMessage' => 'contact',
+            'contactsArrayMessage' => 'contact',
         ];
 
         foreach ($kinds as $key => $kind) {
-            if (isset($message[$key]) || isset($message['message'][$key])) {
+            if (isset($message[$key])) {
                 return $kind;
             }
         }
@@ -88,13 +122,11 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
         return null;
     }
 
-    private function caption(array $payload): ?string
+    private function caption(array $message): ?string
     {
         foreach (['imageMessage', 'videoMessage', 'documentMessage'] as $key) {
-            $caption = data_get($payload, "data.message.{$key}.caption")
-                ?? data_get($payload, "data.message.message.{$key}.caption");
-            if ($caption !== null) {
-                return $caption;
+            if (isset($message[$key]['caption'])) {
+                return $message[$key]['caption'];
             }
         }
 

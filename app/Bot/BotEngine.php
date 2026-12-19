@@ -11,6 +11,7 @@ use App\Bot\Handlers\StateHandler;
 use App\Bot\Handlers\UnitChoiceHandler;
 use App\Models\BotConversation;
 use App\Models\Membership;
+use App\Models\Unit;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -97,7 +98,11 @@ class BotEngine
      */
     private function start(Collection $memberships, string $phone): BotConversation
     {
-        $unitIds = $memberships->pluck('unit_id')->filter()->unique()->values()->all();
+        // Units still in place: Unit soft-deletes, so the FK never clears.
+        $unitIds = Unit::whereIn('id', $memberships->pluck('unit_id')->filter()->unique())
+            ->orderBy('number')
+            ->pluck('id')
+            ->all();
         $choosing = count($unitIds) > 1;
         $first = $memberships->first();
 
@@ -143,11 +148,17 @@ class BotEngine
      */
     private function command(BotConversation $conversation, Input $input, BotContext $context): ?Transition
     {
-        if (! $input->isText() || $conversation->state === BotState::UNIT_CHOICE && ! in_array($input->normalized(), self::HANDOFF_COMMANDS, true)) {
+        if (! $input->isText()) {
             return null;
         }
 
         $command = $input->normalized();
+
+        // No task yet and no menu without a unit: ask again, not an error.
+        if ($conversation->state === BotState::UNIT_CHOICE
+            && in_array($command, [...self::MENU_COMMANDS, ...self::BACK_COMMANDS], true)) {
+            return $this->handlerFor(BotState::UNIT_CHOICE)->back($conversation, $context);
+        }
 
         if (in_array($command, self::MENU_COMMANDS, true)) {
             return $this->toMenu($conversation);

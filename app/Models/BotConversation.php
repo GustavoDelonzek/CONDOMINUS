@@ -21,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Rows with a flow are the tasks measured in the evaluation (#48). Rows
  * without one are time spent in the menu or in "anything else?": they end
- * as cancelled ("não", "sair") or abandoned, and are not tasks.
+ * as cancelled ("não" to "anything else?") or abandoned, and are not
+ * tasks. "sair" in the menu just shows it again.
  */
 class BotConversation extends Model
 {

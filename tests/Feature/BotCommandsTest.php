@@ -209,6 +209,9 @@ describe('options by name (#30)', function () {
             ->and(Options::pick(new Input('jogos'), $labels))->toBe(1)
             ->and(Options::pick(new Input('salão'), $labels))->toBeNull() // two match
             ->and(Options::pick(new Input('pi'), $labels))->toBeNull() // too short
+            ->and(Options::pick(new Input('cina'), $labels))->toBeNull() // middle of a word
+            ->and(Options::pick(new Input('festa'), $labels))->toBe(0)
+            ->and(Options::pick(new Input('Salão de f'), $labels))->toBe(0)
             ->and(Options::pick(new Input('nado'), $labels, [2 => ['nado']]))->toBe(2);
     });
 });
@@ -237,12 +240,44 @@ describe('several units (#13)', function () {
         expect(Occurrence::sole()->unit_id)->toBe($this->second->id);
     });
 
-    it('repeats the question on an invalid answer, and does not take "menu" for one', function () {
+    it('repeats the question on an invalid answer', function () {
         caioSays('oi');
 
         expect(caioSays('9')[0])->toBe('Opção inválida. Responda com o número da unidade.')
-            ->and(caioSays('menu')[0])->toBe('Opção inválida. Responda com o número da unidade.')
             ->and(BotConversation::sole()->unit_id)->toBeNull();
+    });
+
+    it('asks again on "menu" or "voltar", without counting an error', function () {
+        caioSays('oi');
+
+        expect(caioSays('menu')[0])->toContain('mais de uma unidade')
+            ->and(caioSays('voltar')[0])->toContain('mais de uma unidade')
+            ->and(BotConversation::sole())
+            ->invalid_input_count->toBe(0)
+            ->state->toBe(BotState::UNIT_CHOICE);
+    });
+
+    it('accepts the unit number as the answer', function () {
+        $this->unit->update(['number' => '101']);
+        caioSays('oi');
+
+        caioSays('202');
+
+        expect(BotConversation::sole()->unit_id)->toBe($this->second->id);
+    });
+
+    it('does not offer a unit that was removed', function () {
+        $this->second->delete();
+
+        expect(caioSays('oi')[0])->toContain('1 - Registrar Ocorrência')
+            ->and(BotConversation::sole()->unit_id)->toBe($this->unit->id);
+    });
+
+    it('refuses a unit removed after the question', function () {
+        caioSays('oi');
+        Unit::query()->delete();
+
+        expect(caioSays('1')[0])->toBe('Opção inválida. Responda com o número da unidade.');
     });
 });
 
@@ -264,6 +299,32 @@ describe('payload of non-text messages', function () {
             ->type->toBe('image')->text->toBe('vazamento')
             ->and($provider->extractPayloadData(evolutionPayload(['conversation' => 'oi'])))
             ->type->toBe('text')->text->toBe('oi');
+    });
+
+    it('unwraps disappearing and view-once messages', function () {
+        $provider = new EvolutionApiProvider;
+
+        expect($provider->extractPayloadData(evolutionPayload(['ephemeralMessage' => ['message' => ['extendedTextMessage' => ['text' => 'oi']]]])))
+            ->type->toBe('text')->text->toBe('oi')
+            ->and($provider->extractPayloadData(evolutionPayload(['viewOnceMessageV2' => ['message' => ['imageMessage' => ['caption' => 'foto']]]])))
+            ->type->toBe('image')->text->toBe('foto')
+            ->and($provider->extractPayloadData(evolutionPayload(['documentWithCaptionMessage' => ['message' => ['documentMessage' => ['caption' => 'boleto']]]])))
+            ->type->toBe('document')->text->toBe('boleto');
+    });
+
+    it('reads the text next to an empty conversation field', function () {
+        expect((new EvolutionApiProvider)->extractPayloadData(evolutionPayload(['conversation' => '', 'extendedTextMessage' => ['text' => 'oi']])))
+            ->type->toBe('text')->text->toBe('oi');
+    });
+
+    it('ignores status updates and channels', function () {
+        $provider = new EvolutionApiProvider;
+        $payload = evolutionPayload(['imageMessage' => []]);
+
+        foreach (['status@broadcast', '120363000000000000@newsletter'] as $jid) {
+            data_set($payload, 'data.key.remoteJid', $jid);
+            expect($provider->extractPayloadData($payload))->toBeNull();
+        }
     });
 
     it('ignores reactions and other events that are not messages', function () {

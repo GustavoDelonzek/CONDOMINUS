@@ -23,9 +23,11 @@ final class Options
     }
 
     /**
-     * Index of the chosen option, or null. Accepts the number, the name or
-     * an alias, ignoring case and accents, or a piece of a single name
-     * ("salão" for "Salão de festas").
+     * Index of the chosen option, or null. Accepts, ignoring case and
+     * accents: the position in the list; the whole name or an alias; or,
+     * when only one option fits, a word of its name or the start of one
+     * ("salão" or "festa" for "Salão de festas", "101" for "Bloco A - 101").
+     * Pieces from the middle of a word do not count ("ent" picks nothing).
      *
      * @param  list<string>  $labels
      * @param  array<int, list<string>>  $aliases  extra words per option index
@@ -37,13 +39,11 @@ final class Options
             return null;
         }
 
-        if (ctype_digit($answer)) {
-            $index = (int) $answer - 1;
-
-            return array_key_exists($index, $labels) ? $index : null;
+        if (ctype_digit($answer) && array_key_exists((int) $answer - 1, $labels)) {
+            return (int) $answer - 1;
         }
 
-        $names = array_map(fn ($label) => Input::normalize($label), $labels);
+        $names = array_map(Input::normalize(...), $labels);
 
         foreach ($names as $index => $name) {
             if ($answer === $name || in_array($answer, array_map(Input::normalize(...), $aliases[$index] ?? []), true)) {
@@ -51,11 +51,19 @@ final class Options
             }
         }
 
-        if (mb_strlen($answer) < 3) {
-            return null;
-        }
+        $matches = array_keys(array_filter($names, function (string $name) use ($answer) {
+            if (str_starts_with($name, $answer) && mb_strlen($answer) >= 3) {
+                return true;
+            }
 
-        $matches = array_keys(array_filter($names, fn ($name) => str_contains($name, $answer)));
+            foreach (preg_split('/[^a-z0-9]+/', $name, -1, PREG_SPLIT_NO_EMPTY) as $word) {
+                if ($word === $answer || (mb_strlen($answer) >= 3 && str_starts_with($word, $answer))) {
+                    return true;
+                }
+            }
+
+            return false;
+        }));
 
         return count($matches) === 1 ? $matches[0] : null;
     }
