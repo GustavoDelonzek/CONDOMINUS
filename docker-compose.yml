@@ -96,6 +96,8 @@ services:
       - "127.0.0.1:${DB_HOST_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Creates the evolution and condominus_test databases on a fresh volume.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     networks:
       - condominus-net
 
