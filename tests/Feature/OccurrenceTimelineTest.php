@@ -320,6 +320,20 @@ describe('GET /occurrences/{id}/events', function () {
             ->assertOk()
             ->assertJsonCount(1, 'data');
     });
+
+    test('leaves out the error text of a notice failure recorded before #70', function () {
+        $this->occurrence->events()->create([
+            'condominium_id' => $this->condo->id,
+            'type' => OccurrenceEventType::NOTIFICATION_FAILED,
+            'actor_type' => 'system',
+            'payload' => ['events' => [], 'reason' => 'send_failed', 'error' => 'RuntimeException: token XYZ'],
+        ]);
+
+        asSyndic()->getJson("/api/v1/occurrences/{$this->occurrence->id}/events")
+            ->assertOk()
+            ->assertJsonPath('data.1.type', 'notification_failed')
+            ->assertJsonPath('data.1.payload', ['events' => [], 'reason' => 'send_failed']);
+    });
 });
 
 describe('append-only', function () {

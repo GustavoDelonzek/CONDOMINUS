@@ -62,6 +62,9 @@ class MyRequestsHandler implements StateHandler
     /** Characters of the last answer in the list. */
     private const LIST_EXCERPT = 80;
 
+    /** Longest text accepted by "Adicionar informação". */
+    public const MAX_INFO_LENGTH = 1000;
+
     private const OCCURRENCE_ACTIONS = ['Adicionar informação', 'Voltar para a lista'];
 
     private const OCCURRENCE_ALIASES = [
@@ -136,9 +139,12 @@ class MyRequestsHandler implements StateHandler
             ->get();
 
         // Upcoming: not over yet, any status but blocks (which have no resident).
+        // Pending and confirmed first: denied or canceled ones never push
+        // an active reservation out of the list.
         $reservations = $this->own($conversation, Reservation::query())
             ->where('status', '!=', ReservationStatus::BLOCKED->value)
             ->where('end_time', '>', now())
+            ->orderByRaw('CASE WHEN status IN (?, ?) THEN 0 ELSE 1 END', [ReservationStatus::PENDING->value, ReservationStatus::CONFIRMED->value])
             ->orderBy('start_time')
             ->limit(self::MAX_RESERVATIONS)
             ->get();
@@ -307,6 +313,10 @@ class MyRequestsHandler implements StateHandler
             return Transition::reply('Por favor, escreva sua resposta.')->invalid();
         }
 
+        if (mb_strlen($input->text) > self::MAX_INFO_LENGTH) {
+            return Transition::reply('Texto muito longo. Envie no máximo '.self::MAX_INFO_LENGTH.' caracteres.')->invalid();
+        }
+
         $occurrence = $this->selected($conversation);
 
         if (! $occurrence instanceof Occurrence) {
@@ -388,7 +398,11 @@ class MyRequestsHandler implements StateHandler
         ];
 
         // Only what the resident may see (#70); the latest entries, oldest first.
-        $events = $occurrence->events()->visibleToResident()->get()->slice(-self::TIMELINE_ENTRIES);
+        $events = $occurrence->events()->visibleToResident()
+            ->reorder()->orderByDesc('created_at')->orderByDesc('seq')
+            ->limit(self::TIMELINE_ENTRIES)
+            ->get()
+            ->reverse();
 
         if ($events->isNotEmpty()) {
             $lines[] = 'Andamento:';
@@ -420,14 +434,29 @@ class MyRequestsHandler implements StateHandler
      * *Reserva RS-2* — Salão de Festas
      * Data: Sáb 27/12/2026, 18:00–23:00
      * Status: Confirmada
+     *
+     * A denied or canceled one shows the reason, when there is one.
      */
     private function describeReservation(Reservation $reservation, BotContext $context): string
     {
-        return implode("\n", [
+        $status = $reservation->statusEnum();
+        $lines = [
             "*Reserva {$reservation->protocol}* — {$this->areaName($reservation)}",
             'Data: '.$this->period($reservation, $context),
-            'Status: '.$reservation->statusEnum()->label(),
-        ]);
+            'Status: '.$status->label(),
+        ];
+
+        $reason = match ($status) {
+            ReservationStatus::DENIED => $reservation->decision_reason,
+            ReservationStatus::CANCELED => $reservation->cancel_reason,
+            default => null,
+        };
+
+        if ($reason !== null && trim($reason) !== '') {
+            $lines[] = 'Motivo: "'.Str::limit(Str::squish($reason), self::EXCERPT, '…').'"';
+        }
+
+        return implode("\n", $lines);
     }
 
     /** The last public reply, read through what the resident may see (#70). */

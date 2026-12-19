@@ -156,6 +156,22 @@ describe('the list', function () {
             ->not->toContain('RS-1 ')->toContain('Nenhuma reserva futura.');
     });
 
+    it('lists active reservations before denied or canceled ones', function () {
+        foreach (range(20, 25) as $day) {
+            moradorReservation([
+                'start_time' => CarbonImmutable::parse("2026-12-{$day} 18:00", 'America/Sao_Paulo'),
+                'end_time' => CarbonImmutable::parse("2026-12-{$day} 23:00", 'America/Sao_Paulo'),
+                'status' => $day % 2 ? 'denied' : 'canceled',
+            ]);
+        }
+        moradorReservation(['status' => 'pending']);
+
+        $list = moradorSays('oi', '3')[1];
+
+        expect($list)->toContain("1 - RS-7 · Salão de Festas\n     Sáb 26/12 18:00–23:00 · Aguardando aprovação")
+            ->toContain('5 - RS-4 ')->not->toContain('RS-5 ');
+    });
+
     it('never shows requests of another resident nor of another condominium', function () {
         $neighbour = User::factory()->create();
         Occurrence::factory()->create(['condominium_id' => $this->condo->id, 'user_id' => $neighbour->id, 'title' => 'Segredo do vizinho']);
@@ -244,6 +260,17 @@ describe('adding information to an occurrence', function () {
             ->and(BotConversation::whereNotNull('ended_at')->sole())
             ->flow->toBe(BotFlow::MY_REQUESTS)
             ->outcome->toBe(ConversationOutcome::COMPLETED);
+    });
+
+    it('refuses a text longer than the limit, and records nothing', function () {
+        $occurrence = moradorOccurrence();
+        moradorSays('oi', '3', '1', '1');
+
+        expect(moradorSays(str_repeat('a', App\Bot\Handlers\MyRequestsHandler::MAX_INFO_LENGTH + 1))[0])
+            ->toBe('Texto muito longo. Envie no máximo 1000 caracteres.')
+            ->and($occurrence->events()->where('type', OccurrenceEventType::RESIDENT_INFO)->count())->toBe(0)
+            ->and(myRequestsSentTo(MY_REQUESTS_SYNDIC_TO))->toBe([])
+            ->and(BotConversation::open()->sole()->state)->toBe(BotState::MY_REQUESTS_INFO);
     });
 
     it('shows what the resident added in the progress of the occurrence', function () {
@@ -341,6 +368,19 @@ describe('cancelling a reservation', function () {
 
         expect(moradorSays('1')[0])->toBe('Não foi possível cancelar: Essa reserva não pode mais ser cancelada.')
             ->and($reservation->fresh()->status)->toBe('denied');
+    });
+
+    it('shows why the syndic denied a reservation', function () {
+        moradorReservation(['status' => 'denied', 'decision_reason' => 'Salão em manutenção.']);
+
+        $replies = moradorSays('oi', '3', '1');
+
+        expect($replies[2])->toBe(implode("\n", [
+            '*Reserva RS-1* — Salão de Festas',
+            'Data: Sáb 26/12/2026, 18:00–23:00',
+            'Status: Recusada',
+            'Motivo: "Salão em manutenção."',
+        ]));
     });
 
     it('cannot cancel another resident\'s reservation by protocol', function () {
