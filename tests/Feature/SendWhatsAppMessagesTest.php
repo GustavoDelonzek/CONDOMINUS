@@ -112,7 +112,7 @@ it('retries a transient failure without sending twice or out of order', function
             return null;
         }
 
-        public function setWebhook(string $instance, string $url): void {}
+        public function setWebhook(string $instance, string $url, array $headers = []): void {}
     };
     expect(fn () => $job()->handle($flaky))->toThrow(RuntimeException::class);
     expect(statusOf($first))->toBe(MessageStatus::SENT)

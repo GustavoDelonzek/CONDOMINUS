@@ -50,6 +50,8 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
             'phone' => $phone,
             'jid' => $remoteJid,
             'text' => $text,
+            // Provider id of the message, for deduplication (#14).
+            'message_id' => data_get($payload, 'data.key.id'),
         ];
     }
 
@@ -120,7 +122,7 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
         return data_get($response->json(), 'base64');
     }
 
-    public function setWebhook(string $instance, string $url): void
+    public function setWebhook(string $instance, string $url, array $headers = []): void
     {
         $baseUrl = config('whatsapp.evolution.url');
         $apiKey = config('whatsapp.evolution.key');
@@ -132,8 +134,10 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
             'webhook' => [
                 'url' => $url,
                 'enabled' => true,
+                // Evolution 2.3.7 sends these headers with every event (#8).
+                'headers' => (object) $headers,
                 'events' => ['MESSAGES_UPSERT'],
             ],
-        ]);
+        ])->throw();
     }
 }

@@ -38,9 +38,9 @@ class ProcessWhatsAppMessage implements ShouldQueue
 
     /**
      * Not retried: handling the same resident message twice would repeat
-     * its effects (a second occurrence or reservation). Deduplication of
-     * the webhook (#14) comes first. Replies are retried on their own, in
-     * SendWhatsAppMessages.
+     * its effects (a second occurrence or reservation). Webhook redelivery
+     * is deduplicated before dispatch (#14), but a retry of this job would
+     * not be. Replies are retried on their own, in SendWhatsAppMessages.
      */
     public int $tries = 1;
 
@@ -87,9 +87,16 @@ class ProcessWhatsAppMessage implements ShouldQueue
         $phone = $this->messageData['phone'];
         $text = trim($this->messageData['text']);
 
+        // Already handled: redelivered after the webhook dedup key expired (#14).
+        $messageId = $this->messageData['message_id'] ?? null;
+        if ($messageId && MessageLog::where('provider_message_id', $messageId)->exists()) {
+            return;
+        }
+
         if (in_array(strtolower($text), ['0', 'cancelar', 'sair'])) {
             // Known resident: log the menu sent back like any other reply.
             $this->currentUserId = $this->getSessionData($phone)['user_id'] ?? null;
+            $this->logInbound($phone, $text);
             $this->resetSession($phone);
             $this->sendMainMenu($phone, $whatsapp);
 
@@ -182,6 +189,8 @@ class ProcessWhatsAppMessage implements ShouldQueue
             'phone_number' => $phone,
             'direction' => 'inbound',
             'status' => MessageStatus::RECEIVED,
+            // Unique: a second line of defense against redelivery (#14).
+            'provider_message_id' => $this->messageData['message_id'] ?? null,
             'content' => $text,
         ]);
     }

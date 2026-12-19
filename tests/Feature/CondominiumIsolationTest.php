@@ -318,7 +318,7 @@ test('whatsapp connect creates the instance of A and leaves B untouched', functi
 
     $provider = Mockery::mock(WhatsAppProviderInterface::class);
     $provider->shouldReceive('createInstance')->once()->with($nameA)->andReturn(['hash' => 'token-a']);
-    $provider->shouldReceive('setWebhook')->once()->with($nameA, Mockery::type('string'));
+    $provider->shouldReceive('setWebhook')->once()->with($nameA, Mockery::type('string'), Mockery::type('array'));
     $provider->shouldReceive('getConnectionState')->once()->with($nameA)->andReturn('connecting');
     $provider->shouldReceive('getQrCode')->once()->with($nameA)->andReturn('qr-a');
     app()->instance(WhatsAppProviderInterface::class, $provider);
