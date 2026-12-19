@@ -124,6 +124,18 @@ describe('availability', function () {
         ]);
     });
 
+    it('bounds taken reservations by the latest end, not by the last slot', function () {
+        $area = areaWith(['min_advance_hours' => 0, 'slots' => [
+            ['label' => 'Integral', 'start' => '08:00', 'end' => '23:00'],
+            ['label' => 'Tarde', 'start' => '13:00', 'end' => '18:00'],
+        ]]);
+        reserve($area, '2026-12-20 19:00', '2026-12-20 21:00'); // after the last slot by start
+
+        expect(describeAvailability($this->service->availability($area, '2026-12-20', '2026-12-20')))->toBe([
+            '2026-12-20' => ['Tarde (13:00–18:00)'],
+        ]);
+    });
+
     it('ignores reservations of another area', function () {
         $area = areaWith(['min_advance_hours' => 0]);
         reserve(areaWith([]), '2026-12-20 08:00', '2026-12-20 22:00');

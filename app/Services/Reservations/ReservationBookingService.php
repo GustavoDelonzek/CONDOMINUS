@@ -78,10 +78,13 @@ class ReservationBookingService
             return [];
         }
 
+        // Slots are ordered by start: the last one may not end latest.
+        $latestEnd = collect($slots)->max(fn (Slot $slot) => $slot->end);
+
         $taken = Reservation::query()
             ->where('common_area_id', $area->id)
             ->whereIn('status', self::ACTIVE_STATUSES)
-            ->where('start_time', '<', end($slots)->end)
+            ->where('start_time', '<', $latestEnd)
             ->where('end_time', '>', $slots[0]->start)
             ->get(['start_time', 'end_time']);
 

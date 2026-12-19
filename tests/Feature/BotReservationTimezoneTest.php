@@ -141,6 +141,14 @@ it('rejects a typed date with no free period', function () {
         ->and(Reservation::count())->toBe(0);
 });
 
+it('goes back to the area list when the area is deactivated before the date', function () {
+    bookViaBot();
+    $this->area->update(['is_active' => false]);
+
+    expect(residentSays('1'))->toContain('Selecione a área desejada')
+        ->and(Reservation::count())->toBe(0);
+});
+
 it('cancels at the summary without booking', function () {
     expect(bookViaBot('1', '2'))->toContain('1 - Registrar Ocorrência')
         ->and(Reservation::count())->toBe(0);

@@ -191,6 +191,15 @@ describe('store', function () {
             ->assertJsonValidationErrors('user_id');
     });
 
+    it('answers 422, not 500, to a unit_id that is not a UUID with a user_id', function (mixed $unitId) {
+        $this->client->postJson('/api/v1/reservations', eveningOf('2026-12-21', [
+            'unit_id' => $unitId,
+            'user_id' => User::factory()->create()->id,
+        ]))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['unit_id', 'user_id']);
+    })->with(['not-a-uuid' => 'abc', 'array' => [['x']]]);
+
     it('cannot book an area or a unit of another condominium', function (string $field) {
         $ids = [
             'common_area_id' => fn () => CommonArea::factory()->create(['condominium_id' => $this->other->id])->id,

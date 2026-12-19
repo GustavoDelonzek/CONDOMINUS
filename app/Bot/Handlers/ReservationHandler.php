@@ -18,6 +18,7 @@ use App\Support\LocalDate;
 use App\Support\StatusLabel;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\DeadlockException;
+use InvalidArgumentException;
 use Throwable;
 
 /**
@@ -151,7 +152,12 @@ class ReservationHandler implements StateHandler
     private function chooseDate(array $data, string $date, BotContext $context): Transition
     {
         $area = $this->areaOf($data);
-        $slots = $area ? ($this->booking->availability($area, $date, $date)[$date] ?? []) : [];
+        if (! $area) {
+            // Deactivated mid-conversation: back to the area list.
+            return $this->offerDates($data, $context);
+        }
+
+        $slots = $this->booking->availability($area, $date, $date)[$date] ?? [];
 
         if ($slots === []) {
             $day = CarbonImmutable::createFromFormat('!Y-m-d', $date, $context->timezone());
@@ -233,6 +239,12 @@ class ReservationHandler implements StateHandler
             $reservation = $this->booking->book($area, $conversation->unit_id, $conversation->user_id, $slot->start, $slot->end);
         } catch (BookingRuleViolation $violation) {
             return $this->refused($violation, $data, $context);
+        } catch (InvalidArgumentException $e) {
+            // Not transient (unit outside the area's condominium): retrying would loop.
+            report($e);
+
+            return Transition::reply('Não consegui registrar a reserva. Fale com o síndico.', Messages::ANYTHING_ELSE)
+                ->end(ConversationOutcome::ERROR, continueIn: BotState::ANYTHING_ELSE);
         } catch (DeadlockException $e) {
             // Not rolled back to the savepoint: the whole transaction is
             // aborted, so the engine cannot go on with it.
