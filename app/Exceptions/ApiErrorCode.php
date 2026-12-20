@@ -32,6 +32,12 @@ final class ApiErrorCode
     /** The link's role does not reach the panel route. */
     public const ROLE_INSUFFICIENT = 'ROLE_INSUFFICIENT';
 
+    /** The condominium already created config('announcements.daily_announcements') announcements today (#17). */
+    public const ANNOUNCEMENT_DAILY_LIMIT = 'ANNOUNCEMENT_DAILY_LIMIT';
+
+    /** No active resident with a phone in the audience of the announcement (#17). */
+    public const ANNOUNCEMENT_NO_RECIPIENTS = 'ANNOUNCEMENT_NO_RECIPIENTS';
+
     // Generic: by the kind of exception, or else by the status.
 
     /** A validation error: `errors` has the fields. */

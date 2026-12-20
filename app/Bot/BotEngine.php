@@ -2,6 +2,7 @@
 
 namespace App\Bot;
 
+use App\Bot\Handlers\AnnouncementHandler;
 use App\Bot\Handlers\AnythingElseHandler;
 use App\Bot\Handlers\MenuHandler;
 use App\Bot\Handlers\MyRequestsHandler;
@@ -336,6 +337,7 @@ class BotEngine
             BotState::ANYTHING_ELSE => AnythingElseHandler::class,
             BotState::RATING_RESOLVED, BotState::RATING_SCORE, BotState::RATING_COMMENT,
             BotState::RATING_REOPEN_REASON => RatingHandler::class,
+            BotState::ANNOUNCEMENT => AnnouncementHandler::class,
         });
     }
 }

@@ -36,8 +36,11 @@ class OccurrenceRating
 
     public const WAIT_HOURS = 24;
 
-    /** Open conversations the question may take over: no task in progress. */
-    private const IDLE_STATES = [BotState::MENU, BotState::ANYTHING_ELSE, BotState::RATING_RESOLVED];
+    /**
+     * Open conversations the question may take over: no task in progress.
+     * The wait for "1" after an announcement (#17) gives way to it too.
+     */
+    private const IDLE_STATES = [BotState::MENU, BotState::ANYTHING_ELSE, BotState::RATING_RESOLVED, BotState::ANNOUNCEMENT];
 
     /**
      * Whether the message about this occurrence, just resolved, should ask.

@@ -114,6 +114,7 @@ test('every model of one condominium uses BelongsToCondominium', function () {
     expect($scoped->sort()->values()->all())->toBe(collect([
         Bill::class, Block::class, CommonArea::class, MessageLog::class,
         Occurrence::class, Reservation::class, Unit::class, WhatsappInstance::class,
+        App\Models\Announcement::class,
     ])->sort()->values()->all());
 
     foreach ($scoped as $class) {

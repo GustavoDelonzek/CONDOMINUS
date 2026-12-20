@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BlockController;
 use App\Http\Controllers\CommonAreaController;
@@ -85,6 +86,11 @@ Route::prefix('v1')->middleware([
             Route::post('occurrences/{occurrence}/events', [OccurrenceController::class, 'storeEvent']);
             Route::get('occurrences/{occurrence}/media/{media}', [OccurrenceController::class, 'media'])
                 ->name('occurrences.media');
+
+            // Announcements on WhatsApp (#17): sent gradually, one person at a time.
+            Route::get('announcements', [AnnouncementController::class, 'index']);
+            Route::post('announcements', [AnnouncementController::class, 'store']);
+            Route::get('announcements/{announcement}', [AnnouncementController::class, 'show']);
 
             Route::get('whatsapp/instance', [WhatsAppInstanceController::class, 'show']);
             Route::post('whatsapp/instance', [WhatsAppInstanceController::class, 'connect']);

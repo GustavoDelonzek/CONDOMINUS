@@ -147,6 +147,17 @@ resumo terem conteúdo.
 
   As reservas confirmadas do seed também são lembradas: como os telefones são
   fictícios, fica uma tentativa de envio falha, como nos outros avisos.
+- **AVISO — comunicados (#17): nunca dispare um comunicado em massa no chip
+  do teste.** Um comunicado vai para todos os moradores ativos do condomínio
+  (ou do bloco), um por vez, de 20 a 45 s entre um e outro, entre 08:00 e
+  20:00 e até 50 por dia por condomínio (`ANNOUNCEMENTS_DAILY_MESSAGES`). É o
+  maior risco de banimento do número, e o chip do teste não pode cair no meio
+  das sessões. Comunicados não fazem parte das tarefas da avaliação; se for
+  demonstrar, use um segundo chip, num condomínio com só um ou dois
+  telefones reais. Os moradores do seed têm telefones fictícios: um
+  comunicado para "todos" ainda tentaria sair pelo chip para cada um deles.
+  A resposta "1" (leitura) e "SAIR" (parar de receber) não entram na
+  telemetria.
 - `php artisan db:seed` (sem `--class`) continua criando só os dados de
   desenvolvimento e QA; os dois podem conviver no mesmo banco.
 
@@ -296,6 +307,8 @@ scripts/db-restore.sh backup/condominus_….dump         # pede confirmação; -
       docker compose exec -T app php artisan telemetry:label "+55 11 9XXXX-XXXX" P01 --condominium=<id do condomínio>
       ```
 
+- [ ] Nenhum comunicado pendente no condomínio do teste (seção 2):
+      `GET /v1/announcements` sem `counts.pending` acima de zero.
 - [ ] Nenhuma conversa aberta sobrando de testes anteriores:
       `php artisan bot:expire-conversations`.
 - [ ] Painel aberto e logado como síndico; tarefas T1–T5 e S1–S3 impressas.
