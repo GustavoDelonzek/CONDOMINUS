@@ -53,7 +53,14 @@ class AppServiceProvider extends ServiceProvider
     private function configureRateLimiting(): void
     {
         RateLimiter::for('api', function (Request $request) {
-            return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
+            // Authenticated requests are limited per user (#83): the panel fires
+            // several requests per screen, and 60/min gave 429 on fast navigation.
+            // Unauthenticated ones keep the per-IP cap.
+            $user = $request->user();
+
+            return $user
+                ? Limit::perMinute(300)->by('api-user:'.$user->id)
+                : Limit::perMinute(60)->by('api-ip:'.$request->ip());
         });
 
         RateLimiter::for('login', function (Request $request) {

@@ -6,7 +6,8 @@ use App\Models\User;
 | #46: API rate limiting. Login is limited per email + IP (5/min) and per IP
 | (20/min); the WhatsApp webhook has its own limiter (120/min per instance)
 | instead of the generic
-| `api` one; every other API route gets `throttle:api` (60/min).
+| `api` one; every other API route gets `throttle:api`: 300/min per user when
+| authenticated (#83), 60/min per IP otherwise.
 */
 
 test('login returns 429 after 5 failed attempts for the same email and ip', function () {
@@ -42,10 +43,10 @@ test('login returns 429 after 20 attempts from the same ip with different emails
         ->assertTooManyRequests();
 });
 
-test('authenticated api routes are throttled', function () {
+test('authenticated api routes are throttled at 300 requests per minute per user', function () {
     $client = actingAsJwt(User::factory()->create());
 
-    foreach (range(1, 60) as $attempt) {
+    foreach (range(1, 300) as $attempt) {
         $client->getJson('/api/v1/me')->assertOk();
     }
 
@@ -61,7 +62,7 @@ test('api throttle is per user: another user on the same ip still works', functi
     $userA = User::factory()->create();
     $userB = User::factory()->create();
 
-    foreach (range(1, 60) as $attempt) {
+    foreach (range(1, 300) as $attempt) {
         actingAsJwt($userA)->getJson('/api/v1/me')->assertOk();
     }
 
@@ -75,6 +76,28 @@ test('api throttle is per user: another user on the same ip still works', functi
     actingAsJwt($userB)->getJson('/api/v1/me')
         ->assertOk()
         ->assertJsonPath('data.id', $userB->id);
+});
+
+// Protected routes reject a missing token (401) before the throttle runs, so
+// the public health route is used here.
+test('unauthenticated api routes are throttled at 60 requests per minute per ip', function () {
+    foreach (range(1, 60) as $attempt) {
+        $this->getJson('/api/v1')->assertOk();
+    }
+
+    $this->getJson('/api/v1')->assertTooManyRequests();
+});
+
+test('login keeps its own limits and is not widened by the authenticated api limit', function () {
+    $user = User::factory()->create();
+    $client = actingAsJwt($user);
+
+    foreach (range(1, 5) as $attempt) {
+        $client->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'wrong-password']);
+    }
+
+    $client->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'password'])
+        ->assertTooManyRequests();
 });
 
 // Unsigned webhook calls get 401 (#8), but the throttle runs before the
