@@ -45,6 +45,19 @@ docker compose exec -T app php artisan migrate
 
   Se aparecer outra lista de filas, o container é antigo: rode
   `docker compose up -d --force-recreate worker`.
+- **Atualizou o código (git pull, merge)? Reinicie o worker.** O código
+  da aplicação é montado no container, então `up -d` não recria nada se só
+  o código mudou, e o worker é um processo longo que mantém o código antigo
+  em memória. No teste manual, depois de um merge, a confirmação de reserva
+  falhou com "Call to undefined method" e a reserva não foi gravada. Rode:
+
+  ```bash
+  docker compose exec app php artisan queue:restart
+  ```
+
+  O worker termina o job atual e volta com o código novo (o container sobe
+  de novo sozinho). O scheduler roda cada comando num processo novo e não
+  precisa disso.
 - **E-mail.** O alerta de queda da conexão (#47) vai por e-mail ao síndico.
   Com `MAIL_MAILER=log` ele só aparece em `storage/logs`; para recebê-lo de
   verdade, configure um SMTP no `.env`.
@@ -238,6 +251,8 @@ scripts/db-restore.sh backup/condominus_….dump         # pede confirmação; -
       evolution_api rodando.
 - [ ] Containers recriados com `docker compose up -d` (não `restart`) e o
       command do worker com `--queue=bot,notifications,default` (seção 1).
+- [ ] `php artisan queue:restart` depois da última atualização do código
+      (seção 1).
 - [ ] Só a instância `condo-<id>` do condomínio do teste na Evolution
       (seção 3, passo 0).
 - [ ] `php artisan whatsapp:health` com o chip conectado; mensagem de teste
