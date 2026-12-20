@@ -33,7 +33,8 @@ use Illuminate\Support\Facades\Queue;
 |--------------------------------------------------------------------------
 | Created in the panel for everyone or one block, sent one person at a
 | time (20 to 45 s apart, 08:00-20:00, daily limit). "1" confirms the
-| reading, "SAIR" stops the announcements. Fictitious numbers only.
+| reading, "SAIR" (right after) or "PARAR" (any time) stops the
+| announcements. Fictitious numbers only.
 */
 
 const ANN_SP = 'America/Sao_Paulo';
@@ -92,11 +93,10 @@ function annStep(?Condominium $condo = null): void
 
 function annText(bool $asks = true): string
 {
-    $text = "*Comunicado do condomínio*\n*Falta de água*\nAmanhã, das 8h às 12h, para limpeza da caixa.";
+    $text = "*Comunicado do condomínio*\n*Falta de água*\nAmanhã, das 8h às 12h, para limpeza da caixa.\n";
 
-    return $asks
-        ? $text."\n\nResponda 1 para confirmar a leitura.\nPara não receber mais comunicados, responda SAIR."
-        : $text;
+    return $text.($asks ? "\nResponda 1 para confirmar a leitura." : '')
+        ."\nPara não receber mais comunicados, envie PARAR.";
 }
 
 describe('creating an announcement', function () {
@@ -314,21 +314,32 @@ describe('gradual sending', function () {
     test('one person per step, then the next step 20 to 45 seconds later', function () {
         annStep();
 
+        $sent = AnnouncementRecipient::where('status', 'sent')->sole();
+        $asks = $sent->user_id === $this->ana->id;
         expect($this->whatsapp->sent)->toHaveCount(1)
-            ->and($this->whatsapp->lastText())->toBe(annText())
+            ->and($this->whatsapp->lastText())->toBe(annText($asks))
             ->and($this->whatsapp->sent[0]['instance'])->toBe('condo-inst');
         Queue::assertPushed(SendAnnouncements::class, fn ($job) => $job->delay >= 20 && $job->delay <= 45);
 
-        $sent = AnnouncementRecipient::where('status', 'sent')->sole();
-        expect($sent->confirmation_requested)->toBeTrue()
+        expect($sent->confirmation_requested)->toBe($asks)
             ->and($sent->sent_at)->not->toBeNull()
             ->and(MessageLog::find($sent->message_log_id)->status)->toBe(MessageStatus::SENT);
 
+        // A second step right away (a dispatch while one ran) keeps the gap.
+        Queue::fake([SendAnnouncements::class]);
+        annStep();
+        expect($this->whatsapp->sent)->toHaveCount(1);
+        Queue::assertPushed(SendAnnouncements::class, fn ($job) => $job->delay === 20);
+
+        $this->travel(20)->seconds();
         annStep();
         expect($this->whatsapp->sent)->toHaveCount(2)
             ->and(AnnouncementRecipient::where('status', 'pending')->count())->toBe(0)
             ->and(collect($this->whatsapp->sent)->pluck('to')->sort()->values()->all())
-            ->toBe(['5541977770001@s.whatsapp.net', '5541977770002']);
+            ->toBe(['5541977770001@s.whatsapp.net', '5541977770002'])
+            // Bia never wrote to the bot: her answer could not be matched, so nothing is asked.
+            ->and(AnnouncementRecipient::where('user_id', $this->ana->id)->value('confirmation_requested'))->toBeTrue()
+            ->and(AnnouncementRecipient::where('user_id', $this->bia->id)->value('confirmation_requested'))->toBeFalse();
 
         // Nothing left: the chain stops.
         Queue::fake([SendAnnouncements::class]);
@@ -505,6 +516,35 @@ describe('the answer in the bot', function () {
         // "sair" away from the announcement is the menu command, not the opt-out.
         sendFromWhatsApp('5541977770001@s.whatsapp.net', 'sair', $this->condo, $this->whatsapp);
         expect(Membership::where('user_id', $this->ana->id)->value('announcements_opted_out_at'))->toBeNull();
+    });
+
+    test('"PARAR" stops the announcements at any time, even after the wait is gone', function () {
+        sendFromWhatsApp('5541977770001@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
+        expect(BotConversation::where('state', BotState::ANNOUNCEMENT->value)->count())->toBe(0);
+
+        $this->travel(2)->days();
+        sendFromWhatsApp('5541977770001@s.whatsapp.net', 'Parar', $this->condo, $this->whatsapp);
+
+        expect($this->whatsapp->lastText())->toBe(AnnouncementConfirmation::OPTED_OUT)
+            ->and(Membership::where('user_id', $this->ana->id)->value('announcements_opted_out_at'))->not->toBeNull();
+    });
+
+    test('"PARAR" in the middle of a task stops the announcements and keeps the task', function () {
+        sendFromWhatsApp('5541977770001@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
+        sendFromWhatsApp('5541977770001@s.whatsapp.net', '1', $this->condo, $this->whatsapp);
+        sendFromWhatsApp('5541977770001@s.whatsapp.net', 'parar', $this->condo, $this->whatsapp);
+
+        expect(Membership::where('user_id', $this->ana->id)->value('announcements_opted_out_at'))->not->toBeNull()
+            ->and(BotConversation::open()->where('user_id', $this->ana->id)->sole()->flow)->toBe(BotFlow::OCCURRENCE);
+    });
+
+    test('an announcement that failed to send is not confirmed by a later "1"', function () {
+        $this->recipient->messageLog()->update(['status' => MessageStatus::FAILED]);
+
+        sendFromWhatsApp('5541977770001@s.whatsapp.net', '1', $this->condo, $this->whatsapp);
+
+        expect($this->recipient->fresh()->confirmed_at)->toBeNull()
+            ->and($this->whatsapp->lastText())->not->toBe(AnnouncementConfirmation::CONFIRMED);
     });
 
     test('the rating question of an occurrence takes the place of the wait', function () {

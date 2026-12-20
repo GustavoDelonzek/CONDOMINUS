@@ -79,6 +79,16 @@ class AnnouncementSender
             return null;
         }
 
+        // A dispatch while a step was running (the unique lock is released
+        // when it starts) runs a second step at once: keep the gap anyway.
+        $lastSentAt = $this->lastSentAt($condominiumId);
+        if ($lastSentAt !== null) {
+            $since = (int) floor($lastSentAt->diffInSeconds($now, false));
+            if ($since < self::MIN_GAP_SECONDS) {
+                return self::MIN_GAP_SECONDS - max(0, $since);
+            }
+        }
+
         $instanceName = WhatsappInstance::where('condominium_id', $condominiumId)->value('instance_id');
         if (! $instanceName) {
             // Left pending: a later run sends, once an instance is there.
@@ -117,17 +127,17 @@ class AnnouncementSender
      * Amanhã, das 8h às 12h.
      *
      * Responda 1 para confirmar a leitura.
-     * Para não receber mais comunicados, responda SAIR.
+     * Para não receber mais comunicados, envie PARAR.
      *
-     * The last two lines only when the bot waits for the answer.
+     * "Responda 1" only when the bot waits for the answer; PARAR is a
+     * global command of the bot and works at any time (BotEngine).
      */
     public static function text(Announcement $announcement, bool $asksConfirmation): string
     {
-        $text = "*Comunicado do condomínio*\n*{$announcement->title}*\n{$announcement->body}";
+        $text = "*Comunicado do condomínio*\n*{$announcement->title}*\n{$announcement->body}\n";
 
-        return $asksConfirmation
-            ? $text."\n\nResponda 1 para confirmar a leitura.\nPara não receber mais comunicados, responda SAIR."
-            : $text;
+        return $text.($asksConfirmation ? "\nResponda 1 para confirmar a leitura." : '')
+            ."\nPara não receber mais comunicados, envie PARAR.";
     }
 
     /**
@@ -170,10 +180,14 @@ class AnnouncementSender
 
         // The JID seen on WhatsApp if known; else the number without "+".
         $to = $user->wa_jid ?? ltrim($user->phone_number, '+');
-        $asks = $this->confirmation->open($recipient, $condominiumId, explode('@', $to)[0]);
+        // The bot keys the wait by the number the person writes from, known
+        // only from the JID (#38, as OccurrenceRating::canAsk): without it
+        // the "1" or "SAIR" would never be matched, so nothing is asked.
+        $canAsk = $user->wa_jid !== null;
+        $asks = $canAsk && $this->confirmation->open($recipient, $condominiumId, explode('@', $to)[0]);
         $firstAttempt = $recipient->first_attempt_at ?? $now;
 
-        if (! $asks && $firstAttempt->addMinutes(self::DEFER_LIMIT_MINUTES)->isAfter($now)) {
+        if ($canAsk && ! $asks && $firstAttempt->addMinutes(self::DEFER_LIMIT_MINUTES)->isAfter($now)) {
             $recipient->update([
                 'first_attempt_at' => $firstAttempt,
                 'deferred_until' => $now->addMinutes(self::DEFER_MINUTES),
@@ -220,6 +234,16 @@ class AnnouncementSender
         return AnnouncementRecipient::query()
             ->where('status', AnnouncementRecipientStatus::PENDING->value)
             ->whereIn('announcement_id', Announcement::query()->where('condominium_id', $condominiumId)->select('id'));
+    }
+
+    /** When the condominium's last announcement message was handed to the sending. */
+    private function lastSentAt(string $condominiumId): ?CarbonImmutable
+    {
+        $last = AnnouncementRecipient::query()
+            ->whereIn('announcement_id', Announcement::query()->where('condominium_id', $condominiumId)->select('id'))
+            ->max('sent_at');
+
+        return $last === null ? null : CarbonImmutable::parse($last);
     }
 
     /** Messages of announcements handed to the sending today, in the condominium's zone. */

@@ -16,6 +16,7 @@ use App\Bot\Handlers\UnitChoiceHandler;
 use App\Models\BotConversation;
 use App\Models\Membership;
 use App\Models\Unit;
+use App\Services\Announcements\AnnouncementConfirmation;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,13 @@ class BotEngine
 
     /** "Falar com o síndico" (#12), from anywhere. */
     private const HANDOFF_COMMANDS = ['atendente', 'sindico', 'humano'];
+
+    /**
+     * Stop the announcements of the condominium (#17), at any time: the
+     * message tells people to send it, maybe days later. The task in
+     * progress, if any, goes on.
+     */
+    private const ANNOUNCEMENT_OPT_OUT_COMMANDS = ['parar', 'parar comunicados'];
 
     /**
      * Steps before the menu: a global command or a media message asks the
@@ -168,6 +176,11 @@ class BotEngine
      */
     private function greeting(BotConversation $conversation, Input $input): array
     {
+        // "PARAR" as the first message (the announcement came days ago).
+        if ($this->optsOutOfAnnouncements($conversation, $input)) {
+            return [AnnouncementConfirmation::OPTED_OUT];
+        }
+
         $greeting = match ($conversation->state) {
             BotState::UNIT_CONFIRM, BotState::PRIVACY_NOTICE => OnboardingHandler::prompt($conversation),
             BotState::UNIT_CHOICE => UnitChoiceHandler::question($conversation->data['units']),
@@ -175,6 +188,18 @@ class BotEngine
         };
 
         return $input->isText() ? [$greeting] : [Messages::MEDIA_NOT_UNDERSTOOD, $greeting];
+    }
+
+    /** "PARAR" (#17): stops the announcements of the condominium, at any time. */
+    private function optsOutOfAnnouncements(BotConversation $conversation, Input $input): bool
+    {
+        if (! $input->isText() || ! in_array(rtrim($input->normalized(), '!.?,;: '), self::ANNOUNCEMENT_OPT_OUT_COMMANDS, true)) {
+            return false;
+        }
+
+        app(AnnouncementConfirmation::class)->optOut($conversation->condominium_id, $conversation->user_id);
+
+        return true;
     }
 
     /**
@@ -202,6 +227,10 @@ class BotEngine
         // "cancelei" while the reservation stays.
         if ($command === 'cancelar' && in_array($conversation->state, MyRequestsHandler::READS_CANCELAR, true)) {
             return null;
+        }
+
+        if ($this->optsOutOfAnnouncements($conversation, $input)) {
+            return Transition::reply(AnnouncementConfirmation::OPTED_OUT);
         }
 
         if (in_array($command, self::MENU_COMMANDS, true)) {

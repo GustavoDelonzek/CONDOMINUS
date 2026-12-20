@@ -156,7 +156,7 @@ resumo terem conteúdo.
   demonstrar, use um segundo chip, num condomínio com só um ou dois
   telefones reais. Os moradores do seed têm telefones fictícios: um
   comunicado para "todos" ainda tentaria sair pelo chip para cada um deles.
-  A resposta "1" (leitura) e "SAIR" (parar de receber) não entram na
+  A resposta "1" (leitura) e "PARAR" (parar de receber) não entram na
   telemetria.
 - `php artisan db:seed` (sem `--class`) continua criando só os dados de
   desenvolvimento e QA; os dois podem conviver no mesmo banco.

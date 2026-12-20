@@ -6,6 +6,7 @@ use App\Bot\BotContext;
 use App\Bot\ConversationOutcome;
 use App\Bot\Input;
 use App\Bot\Transition;
+use App\Enums\MessageStatus;
 use App\Models\AnnouncementRecipient;
 use App\Models\BotConversation;
 use App\Services\Announcements\AnnouncementConfirmation;
@@ -14,8 +15,8 @@ use App\Services\Announcements\AnnouncementConfirmation;
  * The answer to an announcement of the syndic (#17); see
  * AnnouncementConfirmation, which opens ANNOUNCEMENT before it is sent.
  *
- * "1" confirms the reading; "SAIR" (or "PARAR") stops the announcements
- * of the condominium. Anything else (a greeting, a menu word, a photo)
+ * "1" confirms the reading; "SAIR" (or "PARAR", which also works at any
+ * time as a global command) stops the announcements of the condominium. Anything else (a greeting, a menu word, a photo)
  * lets go of the conversation and is handled as the first message of a
  * new one. "sair" is a global command elsewhere (back to the menu): here
  * the state reads it first.
@@ -34,7 +35,9 @@ class AnnouncementHandler implements StateHandler
     {
         $recipient = $this->recipient($conversation);
 
-        if (! $recipient || ! $input->isText()) {
+        // The announcement never arrived (the reliable sending gave up):
+        // a "1" now is a menu option, not a confirmation.
+        if (! $recipient || ! $input->isText() || $recipient->messageLog?->getAttribute('status') === MessageStatus::FAILED) {
             return Transition::letGo();
         }
 
