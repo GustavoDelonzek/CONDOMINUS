@@ -261,3 +261,48 @@ it('lets a porter with a password log in and see the porter link, with no panel 
         ->getJson('/api/v1/occurrences')
         ->assertForbidden();
 });
+
+it('answers "Protocolo não encontrado" to a porter typing a reservation protocol', function () {
+    $this->link->update(['unit_confirmed_at' => now(), 'privacy_notice_ack_at' => now(), 'privacy_notice_version' => 'v1']);
+    // Booked before, as a resident; now only porter here.
+    $reservation = Reservation::factory()->create([
+        'condominium_id' => $this->condo->id,
+        'user_id' => $this->porter->id,
+        'unit_id' => $this->unit->id,
+        'common_area_id' => CommonArea::sole()->id,
+    ]);
+
+    $replies = porterSays('oi', '2', $reservation->fresh()->protocol);
+
+    expect(end($replies))->toBe('Protocolo não encontrado. Confira o número ou escolha um pedido da lista.')
+        ->and(BotConversation::open()->sole()->state)->toBe(BotState::MY_REQUESTS)
+        ->and($reservation->fresh()->status)->toBe('pending');
+});
+
+it('reopens a resolved porter occurrence with neutral wording to the syndic', function () {
+    $this->porter->update(['wa_jid' => PORTER_JID]);
+    $this->link->update(['unit_confirmed_at' => now(), 'privacy_notice_ack_at' => now(), 'privacy_notice_version' => 'v1']);
+    $occurrence = Occurrence::factory()->create([
+        'condominium_id' => $this->condo->id,
+        'user_id' => $this->porter->id,
+        'unit_id' => null,
+        'status' => 'in_progress',
+    ]);
+
+    actingAsJwt($this->syndic, ['X-Condo-Id' => $this->condo->id])
+        ->patchJson("/api/v1/occurrences/{$occurrence->id}", ['status' => 'resolved'])
+        ->assertOk();
+
+    porterSays('2');
+
+    $occurrence->refresh();
+    expect($occurrence->status)->toBe('in_progress')
+        ->and(porterSyndicTexts())->toBe([implode("\n", [
+            "*Ocorrência reaberta {$occurrence->protocol}*",
+            "Assunto: {$occurrence->category->label()}",
+            'Local: Portaria',
+            'Quem registrou respondeu que o problema não foi resolvido.',
+            '',
+            'Responda pelo painel.',
+        ])]);
+});

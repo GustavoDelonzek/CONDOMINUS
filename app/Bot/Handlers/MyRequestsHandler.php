@@ -517,6 +517,11 @@ class MyRequestsHandler implements StateHandler
      */
     private function find(BotConversation $conversation, string $kind, callable $which): Occurrence|Reservation|null
     {
+        // A porter does not book (#90): an RS protocol is not found, like the list hides them.
+        if ($kind !== ProtocolNumber::OCCURRENCE && $conversation->isPorter()) {
+            return null;
+        }
+
         $query = $kind === ProtocolNumber::OCCURRENCE
             ? $this->own($conversation, Occurrence::query())
             : $this->own($conversation, Reservation::query())->where('status', '!=', ReservationStatus::BLOCKED->value);
