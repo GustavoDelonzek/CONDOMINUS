@@ -31,6 +31,7 @@ class Membership extends Model
         'unit_disputed_at',
         'privacy_notice_ack_at',
         'privacy_notice_version',
+        'announcements_opted_out_at',
     ];
 
     protected function casts(): array
@@ -43,6 +44,7 @@ class Membership extends Model
             'unit_confirmed_at' => 'datetime',
             'unit_disputed_at' => 'datetime',
             'privacy_notice_ack_at' => 'datetime',
+            'announcements_opted_out_at' => 'datetime',
         ];
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Services\Telemetry;
 
+use App\Bot\BotState;
 use App\Bot\ConversationOutcome;
 use App\Models\BotConversation;
 use App\Models\TelemetrySessionLabel;
@@ -24,7 +25,8 @@ use Illuminate\Support\Str;
  * Only ended conversations are exported: an open one has no outcome yet
  * (run bot:expire-conversations first to close the idle ones). Rows
  * without a flow are time spent in the menu: they are in the conversation
- * file as task "menu" and left out of the per-task file.
+ * file as task "menu" and left out of the per-task file. The answers to
+ * an announcement of the syndic (#17) are in neither.
  *
  * The "conversation" and "attempt" numbers are relative to the export:
  * they count only the conversations inside the filters (--from, --to,
@@ -207,6 +209,8 @@ class TelemetryExport
     private function scope(?string $condominiumId, ?CarbonImmutable $from, ?CarbonImmutable $to)
     {
         return BotConversation::query()
+            // The answer to an announcement (#17) is not a task nor time in the menu.
+            ->where('state', '!=', BotState::ANNOUNCEMENT->value)
             ->when($condominiumId, fn ($q) => $q->where('condominium_id', $condominiumId))
             ->when($from, fn ($q) => $q->where('started_at', '>=', $from->utc()))
             ->when($to, fn ($q) => $q->where('started_at', '<=', $to->utc()));

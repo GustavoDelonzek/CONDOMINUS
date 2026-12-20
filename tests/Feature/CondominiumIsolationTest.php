@@ -2,6 +2,7 @@
 
 use App\Contracts\WhatsAppProviderInterface;
 use App\Http\Middleware\CheckMembership;
+use App\Models\Announcement;
 use App\Models\Block;
 use App\Models\CommonArea;
 use App\Models\Condominium;
@@ -79,6 +80,9 @@ function isolationRoutes(): array
         'whatsapp instance connect' => ['POST', '/api/v1/whatsapp/instance', null],
         'whatsapp invite link' => ['GET', '/api/v1/whatsapp/invite-link', null],
         'whatsapp messages' => ['GET', '/api/v1/whatsapp/messages', null],
+        'announcements index' => ['GET', '/api/v1/announcements', null],
+        'announcements store' => ['POST', '/api/v1/announcements', null],
+        'announcements show' => ['GET', '/api/v1/announcements/{announcement}', Announcement::class],
     ];
 }
 
@@ -281,6 +285,7 @@ test('listings only return rows of the current condominium', function (string $u
     'common areas' => ['/api/v1/common-areas', CommonArea::class],
     'reservations' => ['/api/v1/reservations', Reservation::class],
     'occurrences' => ['/api/v1/occurrences', Occurrence::class],
+    'announcements' => ['/api/v1/announcements', Announcement::class],
 ]);
 
 test('whatsapp messages only list logs of the current condominium', function () {

@@ -19,6 +19,17 @@ Schedule::command('whatsapp:health')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('reservations:expire-pending')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('reservations:complete')->hourly()->withoutOverlapping();
 
+// Reminder on the day before (#89): sent once per reservation, between
+// 08:00 and 21:00 in the condominium's zone. The lock expires in 10
+// minutes: a run killed midway must not hold back the day's reminders
+// (the run is short and reminder_sent_at keeps it idempotent).
+Schedule::command('reservations:remind')->hourly()->withoutOverlapping(10)->onOneServer();
+
+// Announcements of the syndic (#17): sent one at a time, 20 to 45 s apart,
+// between 08:00 and 20:00 and up to a daily limit per condominium. Every
+// hour the sending of what is still pending starts again.
+Schedule::command('announcements:send')->hourly()->withoutOverlapping(10)->onOneServer();
+
 // Retention (#6): deletes the prunable models, today the bot messages
 // older than config('privacy.message_log_retention_months').
 Schedule::command('model:prune')->daily()->withoutOverlapping();

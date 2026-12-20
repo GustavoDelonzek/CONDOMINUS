@@ -60,6 +60,13 @@ enum BotState: string
     case RATING_COMMENT = 'rating_comment';
     /** After "não" (reopened): what is still missing, or "pular". */
     case RATING_REOPEN_REASON = 'rating_reopen_reason';
+    /**
+     * An announcement of the syndic was sent (#17): "1" confirms the
+     * reading and "SAIR" stops the announcements. Opened by the bot, like
+     * RATING_RESOLVED; anything else is not an answer and goes on as the
+     * first message of a new conversation. Not a task of the evaluation.
+     */
+    case ANNOUNCEMENT = 'announcement';
 
     /**
      * Steps that wait for one answer to a question the bot asked on its
@@ -68,6 +75,6 @@ enum BotState: string
      */
     public function letsGoOfOtherMessages(): bool
     {
-        return in_array($this, [self::RATING_RESOLVED, self::RATING_SCORE], true);
+        return in_array($this, [self::RATING_RESOLVED, self::RATING_SCORE, self::ANNOUNCEMENT], true);
     }
 }

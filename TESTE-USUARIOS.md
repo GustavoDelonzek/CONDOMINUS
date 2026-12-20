@@ -17,7 +17,7 @@ docker compose exec -T app php artisan migrate
 |---|---|---|
 | `nginx` | API (`/api/v1`) | http://localhost:8000 (ou a porta do override local) |
 | `worker` | filas `bot`, `notifications`, `default` (respostas do bot, avisos ao morador) | — |
-| `scheduler` | `schedule:work`: expira conversas e reservas pendentes, conclui reservas, checa a conexão do WhatsApp | — |
+| `scheduler` | `schedule:work`: expira conversas e reservas pendentes, conclui reservas, lembra reservas na véspera, checa a conexão do WhatsApp | — |
 | `db` | PostgreSQL 15 | 127.0.0.1:5432 |
 | `redis` | cache e filas | 127.0.0.1:6379 |
 | `evolution_api` | gateway do WhatsApp | http://127.0.0.1:8080 |
@@ -133,6 +133,31 @@ resumo terem conteúdo.
   tem 1 Ocorrência, 2 Meus pedidos e 3 Falar com o síndico. Rotule-o para a
   telemetria como os demais. O porteiro do seed tem telefone fictício e não
   recebe mensagens.
+- **Lembrete na véspera (#89):** de hora em hora o scheduler manda ao
+  morador um lembrete de cada reserva confirmada que começa entre 20h e 28h
+  à frente, uma vez só, entre 08:00 e 21:00 no fuso do condomínio (a das
+  08:00 também pega as reservas cuja janela caiu de madrugada). O texto traz
+  o protocolo, a área, o dia e o horário e, se ainda der para cancelar pela
+  regra da área, até quando e como ("menu" e 3 - Meus Pedidos). Para ver no
+  ensaio sem esperar a hora cheia, com uma reserva confirmada para amanhã:
+
+  ```bash
+  docker compose exec -T app php artisan reservations:remind
+  ```
+
+  As reservas confirmadas do seed também são lembradas: como os telefones são
+  fictícios, fica uma tentativa de envio falha, como nos outros avisos.
+- **AVISO — comunicados (#17): nunca dispare um comunicado em massa no chip
+  do teste.** Um comunicado vai para todos os moradores ativos do condomínio
+  (ou do bloco), um por vez, de 20 a 45 s entre um e outro, entre 08:00 e
+  20:00 e até 50 por dia por condomínio (`ANNOUNCEMENTS_DAILY_MESSAGES`). É o
+  maior risco de banimento do número, e o chip do teste não pode cair no meio
+  das sessões. Comunicados não fazem parte das tarefas da avaliação; se for
+  demonstrar, use um segundo chip, num condomínio com só um ou dois
+  telefones reais. Os moradores do seed têm telefones fictícios: um
+  comunicado para "todos" ainda tentaria sair pelo chip para cada um deles.
+  A resposta "1" (leitura) e "PARAR" (parar de receber) não entram na
+  telemetria.
 - `php artisan db:seed` (sem `--class`) continua criando só os dados de
   desenvolvimento e QA; os dois podem conviver no mesmo banco.
 
@@ -282,6 +307,8 @@ scripts/db-restore.sh backup/condominus_….dump         # pede confirmação; -
       docker compose exec -T app php artisan telemetry:label "+55 11 9XXXX-XXXX" P01 --condominium=<id do condomínio>
       ```
 
+- [ ] Nenhum comunicado pendente no condomínio do teste (seção 2):
+      `GET /v1/announcements` sem `counts.pending` acima de zero.
 - [ ] Nenhuma conversa aberta sobrando de testes anteriores:
       `php artisan bot:expire-conversations`.
 - [ ] Painel aberto e logado como síndico; tarefas T1–T5 e S1–S3 impressas.
