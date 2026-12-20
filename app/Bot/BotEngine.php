@@ -188,9 +188,11 @@ class BotEngine
 
         $command = $input->normalized();
 
-        // No task yet and no menu before these steps: ask again, not an error.
+        // No task yet and no menu before these steps: ask again, not an
+        // error. A greeting (a second "oi") is no answer either (#86).
         if (in_array($conversation->state, self::BEFORE_MENU, true)
-            && in_array($command, [...self::MENU_COMMANDS, ...self::BACK_COMMANDS, ...self::HANDOFF_COMMANDS], true)) {
+            && (in_array($command, [...self::MENU_COMMANDS, ...self::BACK_COMMANDS, ...self::HANDOFF_COMMANDS], true)
+                || $input->isGreeting())) {
             return $this->handlerFor($conversation->state)->back($conversation, $context);
         }
 
