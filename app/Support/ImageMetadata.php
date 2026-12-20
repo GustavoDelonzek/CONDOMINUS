@@ -33,13 +33,13 @@ final class ImageMetadata
     /**
      * Drops APP1..APP15 segments (EXIF, XMP, IPTC...) and comments,
      * keeping JFIF (APP0), the ICC profile (APP2) and Adobe (APP14).
-     * Everything from the start of the scan (SOS) on is image data.
      *
-     * Known limit: the bytes after the first SOS are copied unread, so an
-     * APPn/COM segment between the scans of a progressive JPEG, or data
-     * after EOI (the video of a "motion photo"), would pass. WhatsApp
-     * re-encodes the photos it sends and EXIF comes before SOS, so the
-     * risk is low; re-encoding would need JPEG in the container's GD.
+     * The entropy-coded data after each start of scan (SOS) is copied as
+     * is, and parsing goes on after it (#76): a progressive JPEG has many
+     * scans, with tables (and possibly APPn/COM segments) between them.
+     * The output ends at the first end of image (EOI): what follows it,
+     * like the video of a "motion photo" or the extra images of an MPF
+     * file (each with its own EXIF), is dropped.
      */
     private static function jpeg(string $bytes): string
     {
@@ -50,6 +50,7 @@ final class ImageMetadata
 
         $out = "\xFF\xD8";
         $pos = 2;
+        $scans = false;
 
         while ($pos < $length) {
             if ($bytes[$pos] !== "\xFF") {
@@ -67,9 +68,9 @@ final class ImageMetadata
             $start = $pos - 1;
             $pos++;
 
-            // Start of scan or end of image: the rest is image data.
-            if ($marker === 0xDA || $marker === 0xD9) {
-                return $out.substr($bytes, $start);
+            // End of image: anything after it is not part of this image.
+            if ($marker === 0xD9) {
+                return $out."\xFF\xD9";
             }
 
             // Markers without a length.
@@ -93,9 +94,41 @@ final class ImageMetadata
             if (self::keepJpegSegment($marker, $payload)) {
                 $out .= substr($bytes, $start, $segmentLength + 2);
             }
+
+            if ($marker === 0xDA) {
+                $scanEnd = self::jpegScanEnd($bytes, $pos);
+                $out .= substr($bytes, $pos, $scanEnd - $pos);
+                $pos = $scanEnd;
+                $scans = true;
+            }
+        }
+
+        // Image data that runs to the end without an EOI: close it.
+        if ($scans) {
+            return $out."\xFF\xD9";
         }
 
         throw new InvalidArgumentException('JPEG without image data.');
+    }
+
+    /**
+     * Where the entropy-coded data that starts at $pos ends: at the next
+     * marker that is not a stuffed 0xFF00 or a restart (RST0..RST7), or
+     * at the end of the bytes.
+     */
+    private static function jpegScanEnd(string $bytes, int $pos): int
+    {
+        $length = strlen($bytes);
+
+        while (($pos = strpos($bytes, "\xFF", $pos)) !== false && $pos + 1 < $length) {
+            $next = ord($bytes[$pos + 1]);
+            if ($next !== 0x00 && ($next < 0xD0 || $next > 0xD7)) {
+                return $pos;
+            }
+            $pos += 2;
+        }
+
+        return $length;
     }
 
     private static function keepJpegSegment(int $marker, string $payload): bool
