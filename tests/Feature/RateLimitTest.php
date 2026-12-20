@@ -93,7 +93,8 @@ test('login keeps its own limits and is not widened by the authenticated api lim
     $client = actingAsJwt($user);
 
     foreach (range(1, 5) as $attempt) {
-        $client->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'wrong-password']);
+        $client->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'wrong-password'])
+            ->assertUnprocessable();
     }
 
     $client->postJson('/api/v1/login', ['email' => $user->email, 'password' => 'password'])
