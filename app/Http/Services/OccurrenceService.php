@@ -343,6 +343,16 @@ class OccurrenceService
     }
 
     /**
+     * A note the system writes in the timeline for the management (#69):
+     * an internal_note with no user, never shown to the resident. The
+     * payload says what it is about, for whoever reads the data later.
+     */
+    public function addSystemNote(Occurrence $occurrence, string $body, array $payload = []): OccurrenceEvent
+    {
+        return $this->record($occurrence, OccurrenceEventType::INTERNAL_NOTE, null, $body, $payload, OccurrenceActor::SYSTEM);
+    }
+
+    /**
      * A file of the occurrence, for the panel: same condominium, and looked
      * up among this occurrence's files only (404 for any other id).
      */

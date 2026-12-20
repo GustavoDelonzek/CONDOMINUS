@@ -28,6 +28,8 @@ use Throwable;
  * Runs apart from the bot so a slow download does not hold the
  * conversation. A failed download is retried; a file that is not an
  * accepted image is dropped at once (retrying would not change it).
+ * Either way, a photo that is not stored leaves an internal note in the
+ * timeline with the reason (#69), so the syndic knows one was sent.
  */
 class StoreOccurrenceMedia implements ShouldQueue
 {
@@ -50,6 +52,21 @@ class StoreOccurrenceMedia implements ShouldQueue
     /** Below the Redis queue's retry_after (90s), with the 30s download timeout. */
     public int $timeout = 60;
 
+    /**
+     * Why a photo was not stored: the code goes in the note's payload, the
+     * text in its body (#69).
+     */
+    public const FAILURES = [
+        'no_instance' => 'o condomínio está sem WhatsApp conectado',
+        'too_large' => 'arquivo vazio ou maior que 5 MB',
+        'not_accepted' => 'formato não aceito (só JPEG, PNG ou WebP)',
+        'unreadable' => 'a imagem não pôde ser lida',
+        'download_failed' => 'não foi possível baixar ou salvar o arquivo',
+    ];
+
+    /** InvalidArgumentException codes thrown by sanitize(), by failure. */
+    private const SANITIZE_FAILURES = [1 => 'too_large', 2 => 'not_accepted', 3 => 'unreadable'];
+
     public function __construct(
         public readonly string $occurrenceId,
         public readonly string $messageId,
@@ -67,7 +84,7 @@ class StoreOccurrenceMedia implements ShouldQueue
 
         $instance = WhatsappInstance::where('condominium_id', $occurrence->condominium_id)->value('instance_id');
         if (! $instance) {
-            $this->drop($occurrence, 'Condominium has no WhatsApp instance.');
+            $this->drop($occurrences, $occurrence, 'no_instance', 'Condominium has no WhatsApp instance.');
 
             return;
         }
@@ -77,7 +94,7 @@ class StoreOccurrenceMedia implements ShouldQueue
         try {
             [$contents, $mimeType] = self::sanitize($file->contents);
         } catch (InvalidArgumentException $e) {
-            $this->drop($occurrence, $e->getMessage());
+            $this->drop($occurrences, $occurrence, self::SANITIZE_FAILURES[$e->getCode()] ?? 'unreadable', $e->getMessage());
 
             return;
         }
@@ -109,31 +126,46 @@ class StoreOccurrenceMedia implements ShouldQueue
     public static function sanitize(string $contents): array
     {
         if ($contents === '' || strlen($contents) > self::MAX_BYTES) {
-            throw new InvalidArgumentException('Image empty or larger than '.self::MAX_BYTES.' bytes.');
+            throw new InvalidArgumentException('Image empty or larger than '.self::MAX_BYTES.' bytes.', 1);
         }
 
         $mimeType = (new \finfo(FILEINFO_MIME_TYPE))->buffer($contents);
         if (! isset(self::EXTENSIONS[$mimeType])) {
-            throw new InvalidArgumentException("Type {$mimeType} is not accepted.");
+            throw new InvalidArgumentException("Type {$mimeType} is not accepted.", 2);
         }
 
         $clean = ImageMetadata::strip($contents, $mimeType);
 
         $size = @getimagesizefromstring($clean);
         if ($size === false || $size[0] < 1 || $size[1] < 1) {
-            throw new InvalidArgumentException('Not a readable image.');
+            throw new InvalidArgumentException('Not a readable image.', 3);
         }
 
         return [$clean, $mimeType];
     }
 
-    private function drop(Occurrence $occurrence, string $reason): void
+    private function drop(OccurrenceService $occurrences, Occurrence $occurrence, string $failure, string $reason): void
     {
         Log::warning('Occurrence photo not stored', [
             'occurrence_id' => $occurrence->id,
             'message_id' => $this->messageId,
             'reason' => $reason,
         ]);
+
+        $this->noteFailure($occurrences, $occurrence, $failure);
+    }
+
+    /**
+     * The internal note of a photo not stored (#69). Only the code and the
+     * provider's message id go in the payload; errors stay in the log.
+     */
+    private function noteFailure(OccurrenceService $occurrences, Occurrence $occurrence, string $failure): void
+    {
+        $occurrences->addSystemNote(
+            $occurrence,
+            'Foto enviada pelo morador não pôde ser salva: '.self::FAILURES[$failure].'.',
+            ['media_failure' => $failure, 'provider_message_id' => $this->messageId],
+        );
     }
 
     public function failed(?Throwable $e): void
@@ -143,5 +175,19 @@ class StoreOccurrenceMedia implements ShouldQueue
             'message_id' => $this->messageId,
             'error' => $e ? class_basename($e).': '.$e->getMessage() : null,
         ]);
+
+        // A note in the timeline, unless the occurrence is gone or the photo
+        // got stored after all. Never throws: the failure is logged above.
+        try {
+            $occurrence = Occurrence::find($this->occurrenceId);
+            if ($occurrence && ! OccurrenceMedia::withTrashed()->where('provider_message_id', $this->messageId)->exists()) {
+                $this->noteFailure(app(OccurrenceService::class), $occurrence, 'download_failed');
+            }
+        } catch (Throwable $noteError) {
+            Log::error('Could not note the occurrence photo not stored', [
+                'occurrence_id' => $this->occurrenceId,
+                'error' => class_basename($noteError).': '.$noteError->getMessage(),
+            ]);
+        }
     }
 }
