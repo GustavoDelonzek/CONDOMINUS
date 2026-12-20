@@ -8,6 +8,7 @@ use App\Enums\OccurrenceStatus;
 use App\Models\BotConversation;
 use App\Models\Membership;
 use App\Models\Occurrence;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -23,8 +24,8 @@ use Illuminate\Support\Facades\Log;
  * for a low one, an optional comment. Anything else is not an answer and
  * the bot goes on as if nothing had been asked.
  *
- * Asked only when the bot can take the answer: the resident went through
- * the onboarding and is not in the middle of a task (a "1" there would be
+ * Asked only when the bot can take the answer: the resident's WhatsApp
+ * JID is known, they went through the onboarding and are not in the middle of a task (a "1" there would be
  * read as an option of the task). The pending question lives in the
  * database, in bot_conversations; rating_requested_at records it for the
  * response rate.
@@ -44,6 +45,12 @@ class OccurrenceRating
     public function canAsk(Occurrence $occurrence): bool
     {
         if ($occurrence->rated_at !== null || $occurrence->statusEnum() !== OccurrenceStatus::RESOLVED) {
+            return false;
+        }
+
+        // The conversation is keyed by the number the resident writes from,
+        // known only from the JID (#38): without it the answer is never matched.
+        if (User::whereKey($occurrence->user_id)->value('wa_jid') === null) {
             return false;
         }
 

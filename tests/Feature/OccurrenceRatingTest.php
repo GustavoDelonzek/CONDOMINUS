@@ -40,7 +40,8 @@ beforeEach(function () {
     $this->condo = Condominium::factory()->create();
     $block = Block::factory()->create(['condominium_id' => $this->condo->id, 'name' => 'Bloco A']);
     $this->unit = Unit::factory()->create(['condominium_id' => $this->condo->id, 'block_id' => $block->id, 'number' => '101']);
-    $this->resident = User::factory()->create(['phone_number' => '+5541966665555']);
+    // The JID is known once the resident has written to the bot (#38).
+    $this->resident = User::factory()->create(['phone_number' => '+5541966665555', 'wa_jid' => RATING_JID]);
     Membership::factory()->resident()->create([
         'user_id' => $this->resident->id,
         'condominium_id' => $this->condo->id,
@@ -95,7 +96,7 @@ describe('the question', function () {
         ratingResolve(['admin_response' => 'Cano trocado.'])->assertOk();
 
         $protocol = $this->occurrence->fresh()->protocol;
-        expect(ratingSentTo(RATING_TO))->toHaveCount(1)
+        expect(ratingSentTo(RATING_JID))->toHaveCount(1)
             ->and($this->whatsapp->lastText())->toBe(implode("\n", [
                 "*Ocorrência {$protocol}* — Vazamento: água no teto",
                 'Status: *Resolvida*',
@@ -170,6 +171,17 @@ describe('the question', function () {
 
         expect($this->whatsapp->lastText())->not->toContain('Seu problema foi resolvido?')
             ->and(BotConversation::count())->toBe(0);
+    });
+
+    it('is not asked when the number the resident writes from is not known', function () {
+        // The syndic changed the phone in the panel: the JID was cleared.
+        $this->resident->forceFill(['wa_jid' => null])->save();
+
+        ratingResolve()->assertOk();
+
+        expect($this->whatsapp->lastText())->toContain('Status: *Resolvida*')->not->toContain('Seu problema foi resolvido?')
+            ->and(BotConversation::count())->toBe(0)
+            ->and($this->occurrence->fresh()->rating_requested_at)->toBeNull();
     });
 
     it('is not asked again once rated', function () {
@@ -262,6 +274,15 @@ describe('"sim" and the score', function () {
             ->and($this->occurrence->fresh()->rating)->toBeNull()
             ->and($this->occurrence->fresh()->resolution_confirmed)->toBeTrue();
     })->with(['7', '0', 'oi', 'menu']);
+
+    it('lets go of a greeting or a menu option at the comment step, keeping the score', function (string $text) {
+        ratingSays('1', '2');
+
+        expect(ratingSays($text))->toBe([Messages::MENU]);
+
+        expect(BotConversation::open()->sole()->state)->toBe(BotState::MENU)
+            ->and($this->occurrence->fresh())->rating->toBe(2)->rating_comment->toBeNull();
+    })->with(['oi', 'Bom dia!', '1', 'ok']);
 });
 
 describe('anything else lets go', function () {
@@ -303,6 +324,18 @@ describe('anything else lets go', function () {
         $this->travel(23)->hours();
 
         expect(ratingSays('1'))->toBe([RATING_SCORE_QUESTION]);
+    });
+
+    it('lets go once the syndic reopened the occurrence', function () {
+        actingAsJwt($this->syndic, ['X-Condo-Id' => $this->condo->id])
+            ->patchJson('/api/v1/occurrences/'.$this->occurrence->id, ['status' => 'in_progress', 'notify_resident' => false])
+            ->assertOk();
+
+        expect(ratingSays('1'))->toBe([Messages::MENU])
+            ->and($this->occurrence->fresh())
+            ->resolution_confirmed->toBeNull()
+            ->rated_at->toBeNull()
+            ->status->toBe('in_progress');
     });
 
     it('does not count an unanswered question as a task', function () {
@@ -364,6 +397,16 @@ describe('"não"', function () {
             ->and($this->occurrence->fresh()->events()->where('type', OccurrenceEventType::RESIDENT_INFO)->count())->toBe(0)
             ->and(BotConversation::open()->count())->toBe(0);
     });
+
+    it('lets go of a greeting or a menu option at the reason step', function (string $text) {
+        ratingSays('2');
+
+        expect(ratingSays($text))->toBe([Messages::MENU]);
+
+        expect(BotConversation::open()->sole()->state)->toBe(BotState::MENU)
+            ->and($this->occurrence->fresh()->events()->where('type', OccurrenceEventType::RESIDENT_INFO)->count())->toBe(0)
+            ->and(ratingSentTo(RATING_SYNDIC_TO))->toHaveCount(1);
+    })->with(['oi', '1']);
 
     it('does not reopen one closed in the meantime', function () {
         $this->occurrence->forceFill(['status' => 'closed', 'closed_at' => now()])->save();

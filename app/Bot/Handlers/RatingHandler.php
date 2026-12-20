@@ -25,7 +25,9 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
  * go of the conversation, and the message is handled as the first of a
  * new one. The score is saved as soon as it is given; the comment, asked
  * only for a low score, and the reason of a reopening come after, in a
- * conversation of their own, and are optional ("pular").
+ * conversation of their own, and are optional ("pular"); a greeting, a
+ * bare number or a very short text there also lets go. Once the syndic
+ * reopened the occurrence, the question lets go of every message.
  *
  * Data: occurrence_id. The occurrence is looked up among the resident's
  * own in the condominium.
@@ -50,6 +52,12 @@ class RatingHandler implements StateHandler
 
     public const MAX_TEXT_LENGTH = 1000;
 
+    /** Not a comment nor a reason: the resident is starting over. */
+    private const GREETINGS = ['oi', 'ola', 'oie', 'bom dia', 'boa tarde', 'boa noite'];
+
+    /** Shorter texts are not taken as a comment or a reason. */
+    private const MIN_TEXT_LENGTH = 3;
+
     public function __construct(
         private readonly OccurrenceRating $rating,
         private readonly OccurrenceService $occurrences,
@@ -58,10 +66,11 @@ class RatingHandler implements StateHandler
     public function handle(BotConversation $conversation, Input $input, BotContext $context): Transition
     {
         $occurrence = $this->occurrence($conversation);
+        $answerable = $occurrence && $input->isText() && $this->stillResolved($occurrence);
 
         return match ($conversation->state) {
-            BotState::RATING_RESOLVED => $occurrence && $input->isText() ? $this->resolved($conversation, $occurrence, $input) : Transition::letGo(),
-            BotState::RATING_SCORE => $occurrence && $input->isText() ? $this->score($conversation, $occurrence, $input) : Transition::letGo(),
+            BotState::RATING_RESOLVED => $answerable ? $this->resolved($conversation, $occurrence, $input) : Transition::letGo(),
+            BotState::RATING_SCORE => $answerable ? $this->score($conversation, $occurrence, $input) : Transition::letGo(),
             BotState::RATING_COMMENT => $this->comment($occurrence, $input),
             default => $this->reopenReason($occurrence, $input),
         };
@@ -148,6 +157,10 @@ class RatingHandler implements StateHandler
             return Transition::reply('Tudo bem. Obrigado!')->end(ConversationOutcome::COMPLETED);
         }
 
+        if ($this->startsOver($input)) {
+            return Transition::letGo();
+        }
+
         if ($occurrence) {
             $this->rating->comment($occurrence, $input->text);
         }
@@ -164,6 +177,10 @@ class RatingHandler implements StateHandler
 
         if ($this->skips($input) || ! $occurrence) {
             return Transition::reply('Tudo bem. O síndico vai retomar o atendimento.')->end(ConversationOutcome::COMPLETED);
+        }
+
+        if ($this->startsOver($input)) {
+            return Transition::letGo();
         }
 
         try {
@@ -192,6 +209,28 @@ class RatingHandler implements StateHandler
         }
 
         return null;
+    }
+
+    /**
+     * A greeting, a bare number (a menu option) or a text too short to
+     * say anything is not a comment nor a reason: it goes on as usual.
+     */
+    private function startsOver(Input $input): bool
+    {
+        $text = $input->normalized();
+
+        return ctype_digit($text)
+            || mb_strlen($text) < self::MIN_TEXT_LENGTH
+            || in_array(rtrim($text, '!.? '), self::GREETINGS, true);
+    }
+
+    /**
+     * Reopened by the syndic in the meantime: the question no longer
+     * applies. Closed after being resolved, it still does.
+     */
+    private function stillResolved(Occurrence $occurrence): bool
+    {
+        return in_array($occurrence->statusEnum(), [OccurrenceStatus::RESOLVED, OccurrenceStatus::CLOSED], true);
     }
 
     private function skips(Input $input): bool
