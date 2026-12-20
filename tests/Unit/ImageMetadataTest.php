@@ -50,6 +50,14 @@ it('closes a JPEG whose image data runs to the end without EOI', function () {
         ->and(array_slice(getimagesizefromstring($clean), 0, 2))->toBe([2, 1]);
 });
 
+it('closes a JPEG whose image data ends in a lone FF', function () {
+    $clean = ImageMetadata::strip(substr(ImageFixtures::jpeg(), 0, -1), 'image/jpeg');
+
+    expect($clean)->toEndWith("\x12\x34\x56\xFF\xFF\xD9")
+        ->not->toContain(ImageFixtures::GPS)
+        ->and(array_slice(getimagesizefromstring($clean), 0, 2))->toBe([2, 1]);
+});
+
 it('removes eXIf, tEXt and tIME from a PNG and keeps the image', function () {
     $clean = ImageMetadata::strip(ImageFixtures::png(), 'image/png');
 
