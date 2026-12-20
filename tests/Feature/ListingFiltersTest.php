@@ -316,6 +316,27 @@ test('reservation overlap keeps a block of several days on the day in the middle
         ->assertJsonPath('meta.total', 2);
 });
 
+test('reservation overlap reads the day in the condominium time zone', function () {
+    $this->condo->update(['timezone' => 'America/Manaus']);
+    $tz = 'America/Manaus';
+
+    // 23:30 of 09/05 in Manaus (00:30 of 10/05 in São Paulo): ends before 10/05.
+    reservationIn($this->condo, [
+        'start_time' => CarbonImmutable::parse('2026-05-09 22:00', $tz),
+        'end_time' => CarbonImmutable::parse('2026-05-09 23:30', $tz),
+    ]);
+    // Starts 23:30 of 10/05 in Manaus (00:30 of 11/05 in São Paulo): inside 10/05.
+    $lateNight = reservationIn($this->condo, [
+        'start_time' => CarbonImmutable::parse('2026-05-10 23:30', $tz),
+        'end_time' => CarbonImmutable::parse('2026-05-11 01:00', $tz),
+    ]);
+
+    $this->client->getJson('/api/v1/reservations?overlaps_from=2026-05-10&overlaps_to=2026-05-10')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.id', $lateNight->id);
+});
+
 test('reservation overlap does not leak another condominium and rejects an inverted period', function () {
     $tz = 'America/Sao_Paulo';
     $mine = reservationIn($this->condo, [
