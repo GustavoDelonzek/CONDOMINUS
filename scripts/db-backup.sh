@@ -8,7 +8,11 @@
 # container (POSTGRES_USER / POSTGRES_DB): nenhuma senha passa por aqui.
 # A pasta backup/ é ignorada pelo git. As fotos das ocorrências ficam em
 # storage/app/private e não entram no dump.
+#
+# O dump tem dados pessoais dos participantes (telefone, nome, textos): os
+# arquivos são criados legíveis só pelo dono.
 set -euo pipefail
+umask 077
 
 cd "$(dirname "$0")/.."
 

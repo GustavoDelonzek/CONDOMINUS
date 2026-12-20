@@ -63,12 +63,27 @@ resumo terem conteúdo.
   >>> App\Models\User::where('email', 'sindico@demo.condominus.test')->first()->update(['password' => 'NOVA_SENHA']);
   ```
 
-- **Idempotente:** rodar de novo não duplica nada nem desfaz mudanças feitas
-  no painel. As datas do histórico contam a partir da primeira execução; para
-  um histórico "fresco", rode o seed num banco novo perto da data do teste.
+- **Idempotente:** rodar de novo não duplica o histórico nem desfaz mudanças
+  feitas no painel (quem foi removido no painel não volta). As datas do
+  histórico contam a partir da primeira execução.
+- **Reservas futuras se renovam a cada execução.** O scheduler expira um
+  pedido pendente 48h depois de feito, então a fila de aprovação do seed
+  (2 pedidos do Salão) some em até dois dias. **Rode o seed de novo antes de
+  cada sessão**: ele recria os pedidos pendentes e as reservas confirmadas
+  futuras que não estão mais de pé, com datas contadas a partir de agora (num
+  dia livre, se um participante já ocupou o período).
 - **Telefones fictícios** (`+55 11 90000-01xx`): esses moradores não recebem
   mensagem de verdade. O seed não cria conversas do bot nem mensagens, para
-  não misturar dados inventados com a telemetria da avaliação.
+  não misturar dados inventados com a telemetria da avaliação. Mas qualquer
+  aviso a eles tenta sair pelo chip: quando o scheduler expira um pedido do
+  seed, ou quando o síndico responde ou muda o status de um item do seed com
+  o aviso ao morador ligado, fica uma tentativa de envio falha (e
+  `notification_failed` na timeline). Nas tarefas S1/S2, use itens criados
+  pelo participante ou desmarque o aviso ao morador. O export `--labelled`
+  não inclui esses números.
+- **Síndica sem aviso de ocorrência nova:** o telefone dela também é
+  fictício, então o seed deixa "avisar novas ocorrências" desligado. Para
+  receber os avisos, troque o telefone da síndica pelo seu e ligue a opção.
 - **Participantes:** cadastre cada participante como morador no painel
   (Moradores → Novo, ou importação CSV), com o telefone real dele, numa
   unidade livre. No primeiro contato o bot pede a confirmação da unidade e
@@ -131,16 +146,31 @@ scripts/db-backup.sh antes-P01                         # backup/condominus_<data
 scripts/db-restore.sh backup/condominus_….dump         # pede confirmação; --yes para pular
 ```
 
-- Os dumps ficam em `backup/` (ignorada pelo git). Copie-os para fora da
-  máquina ao fim do dia.
+- Os dumps ficam em `backup/` (ignorada pelo git), legíveis só pelo seu
+  usuário. Copie-os para fora da máquina ao fim do dia.
+- **Os dumps têm dados pessoais** (telefone e nome dos participantes, textos
+  livres; LGPD): guarde-os só em armazenamento privado ou criptografado e
+  nunca os envie junto com os dados do TCC (esses são só os exports
+  anonimizados).
 - O restore faz antes um backup de segurança (`antes-restore`), para o worker
   e o scheduler durante a restauração, limpa o cache do painel e sobe os dois
   de novo.
 - O dump cobre só o banco. As fotos das ocorrências ficam em
   `storage/app/private/condos/`; se quiser guardá-las:
   `tar czf backup/fotos_$(date +%F).tgz storage/app/private/condos`.
-- Restaurar um dump antigo depois de rodar migrations novas deixa as tabelas
-  novas de fora do `--clean`: rode `php artisan migrate` em seguida.
+- Restaure com as filas vazias: jobs que já estavam no Redis voltam a rodar
+  quando o worker sobe e podem apontar para linhas que o dump não tem. Se
+  houver jobs pendentes, limpe-os antes (uma fila por vez):
+
+  ```bash
+  for q in bot notifications default; do
+      docker compose exec -T app php artisan queue:clear redis --queue=$q --force
+  done
+  ```
+- Restaure na mesma versão do código em que o dump foi feito (a tag
+  `v1.0-teste`). Com migrations mais novas, o restore pode falhar (uma tabela
+  nova com chave estrangeira para uma tabela do dump) e desfazer tudo, sem
+  estragar o banco atual, porque roda numa única transação.
 
 ## 6. Checklist de cada sessão
 
@@ -152,6 +182,8 @@ scripts/db-restore.sh backup/condominus_….dump         # pede confirmação; -
 - [ ] `php artisan whatsapp:health` com o chip conectado; mensagem de teste
       respondida pelo bot.
 - [ ] `scripts/db-backup.sh antes-PXX`.
+- [ ] `php artisan db:seed --class=DemoSeeder`, para a fila de aprovação e as
+      reservas futuras do seed estarem de pé (pedidos pendentes expiram em 48h).
 - [ ] Participante cadastrado como morador e rotulado para a telemetria
       (o rótulo vai também no SUS/CUQ; o telefone não):
 

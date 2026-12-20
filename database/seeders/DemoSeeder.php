@@ -32,13 +32,19 @@ use Illuminate\Support\Str;
  *
  * Apart from DatabaseSeeder (dev and QA data), which it does not touch.
  * Idempotent: people, units and areas are found by their natural keys and
- * never overwritten (changes made in the panel stay); each old occurrence
- * and reservation is created once, found again by its text. The history
- * is dated relative to the first run.
+ * never overwritten (changes made in the panel stay; a person removed in
+ * the panel is not brought back); each old occurrence and reservation is
+ * created once, found again by its text. The history is dated relative to
+ * the first run.
+ *
+ * The "live" reservations (the approval queue and the confirmed ones ahead)
+ * are refreshed on each run: the scheduler expires a pending request 48h
+ * after it was made, so rerunning before a session brings the queue back.
  *
  * Every phone is fictitious (+55 11 90000-01xx). No bot conversation nor
  * message log is seeded: those are the telemetry of the evaluation (#48)
- * and must hold only what the participants did.
+ * and must hold only what the participants did. The syndic is not told of
+ * new occurrences: their phone is fictitious too.
  */
 class DemoSeeder extends Seeder
 {
@@ -112,12 +118,26 @@ class DemoSeeder extends Seeder
      */
     private function seedSyndic(): void
     {
-        $this->syndic = User::where('email', self::SYNDIC_EMAIL)->first() ?? $this->createSyndic();
+        // A soft-deleted syndic still signs the history; no new login for it.
+        $this->syndic = User::withTrashed()->where('email', self::SYNDIC_EMAIL)->first() ?? $this->createSyndic();
 
-        Membership::firstOrCreate(
-            ['user_id' => $this->syndic->id, 'condominium_id' => $this->condominium->id, 'unit_id' => null, 'role' => EnumRoleUser::SYNDIC->value],
-            ['is_active' => true, 'starts_at' => now(), 'notify_new_occurrences' => true]
-        );
+        $exists = Membership::withTrashed()
+            ->where('user_id', $this->syndic->id)
+            ->where('condominium_id', $this->condominium->id)
+            ->where('role', EnumRoleUser::SYNDIC->value)
+            ->exists();
+
+        if (! $exists) {
+            Membership::create([
+                'user_id' => $this->syndic->id,
+                'condominium_id' => $this->condominium->id,
+                'role' => EnumRoleUser::SYNDIC->value,
+                'is_active' => true,
+                'starts_at' => now(),
+                // The phone is fictitious: no WhatsApp notice per occurrence.
+                'notify_new_occurrences' => false,
+            ]);
+        }
     }
 
     private function createSyndic(): User
@@ -139,6 +159,11 @@ class DemoSeeder extends Seeder
     /**
      * Fictitious residents, linked as the panel links them (#15). Most went
      * through the onboarding in the bot (#44, #6); two still have not.
+     *
+     * Someone already linked to the condominium keeps their link as the
+     * panel left it (moved to another unit included). Someone removed in
+     * the panel (user or link soft-deleted, or link deactivated) is not
+     * brought back and gets no new items.
      */
     private function seedResidents(): void
     {
@@ -156,22 +181,43 @@ class DemoSeeder extends Seeder
         ];
 
         foreach ($people as [$key, $name, $phone, $unitKey, $relationship, $onboarded]) {
-            $user = User::firstOrCreate(['phone_number' => $phone], ['full_name' => $name]);
+            $user = User::withTrashed()->where('phone_number', $phone)->first();
+            if ($user?->trashed()) {
+                continue;
+            }
+            $user ??= User::create(['phone_number' => $phone, 'full_name' => $name]);
+
+            $membership = Membership::withTrashed()
+                ->where('user_id', $user->id)
+                ->where('condominium_id', $this->condominium->id)
+                ->where('role', EnumRoleUser::RESIDENT->value)
+                ->orderByRaw('deleted_at IS NOT NULL, is_active DESC')
+                ->first();
+
+            if ($membership !== null) {
+                if (! $membership->trashed() && $membership->is_active && $membership->unit !== null) {
+                    $this->residents[$key] = ['user' => $user, 'unit' => $membership->unit];
+                }
+
+                continue;
+            }
+
             $unit = $this->units[$unitKey];
             $joined = now()->subMonths(3);
 
-            Membership::firstOrCreate(
-                ['user_id' => $user->id, 'condominium_id' => $this->condominium->id, 'unit_id' => $unit->id, 'role' => EnumRoleUser::RESIDENT->value],
-                [
-                    'relationship' => $relationship->value,
-                    'display_name' => $name,
-                    'is_active' => true,
-                    'starts_at' => $joined,
-                    'unit_confirmed_at' => $onboarded ? $joined->copy()->addDay() : null,
-                    'privacy_notice_ack_at' => $onboarded ? $joined->copy()->addDay() : null,
-                    'privacy_notice_version' => $onboarded ? config('privacy.notice_version') : null,
-                ]
-            );
+            Membership::create([
+                'user_id' => $user->id,
+                'condominium_id' => $this->condominium->id,
+                'unit_id' => $unit->id,
+                'role' => EnumRoleUser::RESIDENT->value,
+                'relationship' => $relationship->value,
+                'display_name' => $name,
+                'is_active' => true,
+                'starts_at' => $joined,
+                'unit_confirmed_at' => $onboarded ? $joined->copy()->addDay() : null,
+                'privacy_notice_ack_at' => $onboarded ? $joined->copy()->addDay() : null,
+                'privacy_notice_version' => $onboarded ? config('privacy.notice_version') : null,
+            ]);
 
             $this->residents[$key] = ['user' => $user, 'unit' => $unit];
         }
@@ -320,13 +366,13 @@ class DemoSeeder extends Seeder
         $service = app(OccurrenceService::class);
 
         foreach ($occurrences as $data) {
-            $resident = $this->residents[$data['resident']];
+            $resident = $this->residents[$data['resident']] ?? null;
 
             $exists = Occurrence::withTrashed()
                 ->where('condominium_id', $this->condominium->id)
                 ->where('description', $data['description'])
                 ->exists();
-            if ($exists) {
+            if ($exists || $resident === null) {
                 continue;
             }
 
@@ -387,6 +433,12 @@ class DemoSeeder extends Seeder
      * Reservations in every status of the lifecycle (#42): past ones that
      * were completed, denied, canceled or expired, and future ones pending
      * (the approval queue) or confirmed. Each one in a slot of its area.
+     *
+     * The past ones are created once. The future ones are "live": each is
+     * created again, with dates counted from this run, when no copy of it
+     * is still in its status and ahead (the scheduler expires a pending
+     * request after 48h and completes a confirmed one when it ends; the
+     * syndic may decide one in the panel).
      */
     private function seedReservations(): void
     {
@@ -399,27 +451,35 @@ class DemoSeeder extends Seeder
             ['Salão de Festas', 'Almoço', -3, 'Daniel', 10, ReservationStatus::EXPIRED, 'Chá de bebê.', null],
             ['Quadra Poliesportiva', 'Noite', 2, 'Henrique', 1, ReservationStatus::CONFIRMED, 'Vôlei com os vizinhos.', null],
             ['Churrasqueira', 'Noite', 4, 'Ana', 3, ReservationStatus::CONFIRMED, 'Churrasco de aniversário.', null],
-            ['Salão de Festas', 'Noite', 6, 'João', 1, ReservationStatus::PENDING, 'Festa de 15 anos, cerca de 50 convidados.', null],
+            // Requested "now": the full 48h before the scheduler expires them.
+            ['Salão de Festas', 'Noite', 6, 'João', 0, ReservationStatus::PENDING, 'Festa de 15 anos, cerca de 50 convidados.', null],
             ['Salão de Festas', 'Almoço', 13, 'Felipe', 0, ReservationStatus::PENDING, 'Almoço de confraternização da família.', null],
         ];
 
         foreach ($reservations as [$areaName, $slotLabel, $day, $residentKey, $requestedDaysAgo, $status, $notes, $decision]) {
             $area = $this->areas[$areaName];
-            $resident = $this->residents[$residentKey];
+            $resident = $this->residents[$residentKey] ?? null;
+            $live = $day > 0;
 
             $exists = Reservation::withTrashed()
                 ->where('condominium_id', $this->condominium->id)
                 ->where('common_area_id', $area->id)
                 ->where('notes', $notes)
+                ->when($live, fn ($query) => $query
+                    ->withoutTrashed()
+                    ->where('status', $status->value)
+                    ->where('start_time', '>', $this->now))
                 ->exists();
-            if ($exists) {
+            if ($exists || $resident === null) {
                 continue;
             }
 
             $slot = collect($area->booking_rules['slots'])->firstWhere('label', $slotLabel);
-            $date = $this->now->setTimezone(self::TIMEZONE)->startOfDay()->addDays($day)->format('Y-m-d');
-            $start = CarbonImmutable::parse("{$date} {$slot['start']}", self::TIMEZONE)->utc();
-            $end = CarbonImmutable::parse("{$date} {$slot['end']}", self::TIMEZONE)->utc();
+            $period = $live ? $this->freePeriod($area, $slot, $day) : $this->period($slot, $day);
+            if ($period === null) {
+                continue;
+            }
+            [$start, $end] = $period;
 
             $this->at($requestedDaysAgo, '20:00');
             $autoConfirmed = ! ($area->booking_rules['requires_approval'] ?? false);
@@ -450,6 +510,49 @@ class DemoSeeder extends Seeder
         }
 
         Carbon::setTestNow($this->now);
+    }
+
+    /**
+     * The slot on the day counted from this run, in the condominium's zone.
+     *
+     * @param  array{start: string, end: string}  $slot
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function period(array $slot, int $day): array
+    {
+        $date = $this->now->setTimezone(self::TIMEZONE)->startOfDay()->addDays($day)->format('Y-m-d');
+
+        return [
+            CarbonImmutable::parse("{$date} {$slot['start']}", self::TIMEZONE)->utc(),
+            CarbonImmutable::parse("{$date} {$slot['end']}", self::TIMEZONE)->utc(),
+        ];
+    }
+
+    /**
+     * The slot on the wanted day or, when someone (a participant, say)
+     * already holds it, on the next free day in the following week.
+     *
+     * @param  array{start: string, end: string}  $slot
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}|null
+     */
+    private function freePeriod(CommonArea $area, array $slot, int $day): ?array
+    {
+        foreach (range($day, $day + 7) as $candidate) {
+            [$start, $end] = $this->period($slot, $candidate);
+
+            $taken = Reservation::query()
+                ->where('common_area_id', $area->id)
+                ->whereIn('status', ReservationStatus::values(ReservationStatus::holding()))
+                ->where('start_time', '<', $end)
+                ->where('end_time', '>', $start)
+                ->exists();
+
+            if (! $taken) {
+                return [$start, $end];
+            }
+        }
+
+        return null;
     }
 
     private function decide(Reservation $reservation, int $daysAgo, string $status, ?string $reason): void

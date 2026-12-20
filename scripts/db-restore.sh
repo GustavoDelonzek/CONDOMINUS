@@ -8,8 +8,6 @@
 # para nenhum job gravar no meio; no fim, sobe os dois de novo.
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
-
 file="${1:-}"
 confirmed="${2:-}"
 
@@ -18,6 +16,11 @@ if [[ -z "$file" || ! -f "$file" ]]; then
     [[ -n "$file" ]] && echo "Arquivo não encontrado: $file" >&2
     exit 1
 fi
+
+# Caminho absoluto antes do cd: vale um caminho relativo a qualquer pasta.
+file="$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
+
+cd "$(dirname "$0")/.."
 
 if [[ "$confirmed" != "--yes" ]]; then
     read -r -p "Isso substitui TODO o banco atual por $file. Continuar? [s/N] " answer
