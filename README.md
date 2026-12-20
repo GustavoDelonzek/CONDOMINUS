@@ -188,6 +188,24 @@ Pint só verifica os arquivos alterados, porque parte do código é anterior a e
 e ainda não está toda formatada (rodar `pint` na árvore inteira reformataria
 arquivos sem relação com a mudança).
 
+Cobertura e mutation testing (métricas da monografia, fora da CI):
+
+```bash
+docker compose exec -T app composer test:coverage
+docker compose exec -T app composer test:mutate
+```
+
+Os dois scripts exigem o PCOV, que não está no `Dockerfile`. Instale só no
+container de dev (some quando o container for recriado):
+
+```bash
+docker compose exec -T -u root app sh -c 'apt-get update && apt-get install -y $PHPIZE_DEPS && pecl install pcov'
+```
+
+O `--min=70` do `test:mutate` vale para o score agregado das classes do
+`--path`, não por classe: uma classe isolada pode ficar abaixo de 70% sem o
+script falhar. Confira o score por classe na saída.
+
 ## Backup do banco
 
 Os dumps ficam em `backup/` (ignorada pelo git). O jeito mais simples é usar
