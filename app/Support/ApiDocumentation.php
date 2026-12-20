@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Exceptions\ApiErrorCode;
 use App\Http\Middleware\CheckMembership;
 use App\Http\Middleware\ResponseMiddleware;
 use App\Http\Middleware\VerifyWhatsAppWebhook;
@@ -12,6 +13,7 @@ use Dedoc\Scramble\Support\Generator\MediaType;
 use Dedoc\Scramble\Support\Generator\OpenApi;
 use Dedoc\Scramble\Support\Generator\Operation;
 use Dedoc\Scramble\Support\Generator\Parameter;
+use Dedoc\Scramble\Support\Generator\Reference;
 use Dedoc\Scramble\Support\Generator\Response;
 use Dedoc\Scramble\Support\Generator\Schema;
 use Dedoc\Scramble\Support\Generator\SecurityScheme;
@@ -92,14 +94,25 @@ final class ApiDocumentation
 
         if (in_array(CheckMembership::class, $middleware, true)) {
             $operation->addParameters([
-                self::headerParameter('X-Condo-Id', 'UUID do condomínio em que o síndico está atuando.', 'uuid'),
+                self::headerParameter(
+                    'X-Condo-Id',
+                    'UUID do condomínio em que o síndico está atuando. Ausente ou inválido: 404 '
+                    .ApiErrorCode::CONDOMINIUM_HEADER_INVALID.'; sem vínculo ativo: 403 '.ApiErrorCode::MEMBERSHIP_INVALID.'.',
+                    'uuid',
+                ),
             ]);
+
+            // Errors CheckMembership answers before the action runs.
+            self::addErrorResponse($operation, 403, 'Sem vínculo ativo com o condomínio.', ApiErrorCode::MEMBERSHIP_INVALID);
+            self::addErrorResponse($operation, 404, 'Header X-Condo-Id ausente ou inválido.', ApiErrorCode::CONDOMINIUM_HEADER_INVALID);
         }
 
         if (in_array(VerifyWhatsAppWebhook::class, $middleware, true)) {
             $operation->addParameters([
                 self::headerParameter(VerifyWhatsAppWebhook::HEADER, 'Segredo da instância, configurado no provedor do WhatsApp.'),
             ]);
+
+            self::addErrorResponse($operation, 401, 'Instância desconhecida ou segredo errado.', ApiErrorCode::UNAUTHENTICATED);
         }
 
         if (! in_array(ResponseMiddleware::class, $middleware, true)) {
@@ -121,6 +134,32 @@ final class ApiDocumentation
                 self::addErrorCode($response);
             }
         }
+    }
+
+    /**
+     * Documents an error answered by a middleware, unless the operation
+     * already lists that status (e.g. the shared 404 of a missing model).
+     */
+    private static function addErrorResponse(Operation $operation, int $status, string $description, string $code): void
+    {
+        foreach ($operation->responses ?? [] as $response) {
+            $existing = $response instanceof Reference ? $response->resolve() : $response;
+
+            if ($existing instanceof Response && (int) $existing->code === $status) {
+                return;
+            }
+        }
+
+        $body = (new ObjectType)
+            ->addProperty('message', new StringType)
+            ->addProperty('code', (new StringType)->const($code))
+            ->setRequired(['message', 'code']);
+
+        $operation->addResponse(
+            Response::make($status)
+                ->setDescription($description)
+                ->setContent('application/json', Schema::fromType($body))
+        );
     }
 
     private static function addErrorCode(Response $response): void

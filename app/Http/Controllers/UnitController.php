@@ -15,8 +15,7 @@ class UnitController extends Controller
 {
     public function __construct(
         private readonly UnitService $unitService
-    ) {
-    }
+    ) {}
 
     public function index(FilterUnitRequest $request): AnonymousResourceCollection
     {
@@ -27,6 +26,8 @@ class UnitController extends Controller
 
     public function store(StoreUnitRequest $request): UnitResource
     {
+        // Laravel answers 201 for a model created in this request.
+        /** @status 201 */
         return UnitResource::make(
             $this->unitService->createUnit($request->validated())
         );

@@ -14,9 +14,7 @@ class BlockController extends Controller
 {
     public function __construct(
         private readonly BlockService $blockService
-    ) {
-
-    }
+    ) {}
 
     public function index(FilterBlockRequest $request): AnonymousResourceCollection
     {
@@ -27,6 +25,8 @@ class BlockController extends Controller
 
     public function store(StoreBlockRequest $request): BlockResource
     {
+        // Laravel answers 201 for a model created in this request.
+        /** @status 201 */
         return BlockResource::make(
             $this->blockService->createBlockInCondominium($request->validated())
         );

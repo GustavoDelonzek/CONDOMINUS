@@ -27,6 +27,8 @@ class CommonAreaController extends Controller
 
     public function store(StoreCommonAreaRequest $request)
     {
+        // Laravel answers 201 for a model created in this request.
+        /** @status 201 */
         return CommonAreaResource::make(
             $this->commonAreaService->store($request->validated())
         );

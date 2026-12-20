@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -114,4 +115,61 @@ test('request bodies come from the FormRequests and answers carry status_code an
     $validation = $document['components']['responses']['ValidationException']['content']['application/json']['schema'];
     expect($validation['properties'])->toHaveKey('code')
         ->and($validation['required'])->toContain('code');
+});
+
+test('every route whose action takes a FormRequest with rules documents a request body', function () {
+    $paths = apiDocument()['paths'];
+    $checked = 0;
+
+    foreach (Route::getRoutes()->getRoutes() as $route) {
+        $methods = array_intersect($route->methods(), ['POST', 'PUT']);
+        $action = $route->getActionName();
+
+        if (! str_starts_with($route->uri(), 'api/v1') || $methods === [] || ! str_contains($action, '@')) {
+            continue;
+        }
+
+        $formRequest = collect((new ReflectionMethod(...explode('@', $action)))->getParameters())
+            ->map(fn (ReflectionParameter $parameter) => $parameter->getType()?->getName())
+            ->first(fn (?string $class) => $class && is_subclass_of($class, FormRequest::class)
+                && method_exists($class, 'rules') && (new $class)->rules() !== []);
+
+        if (! $formRequest) {
+            continue;
+        }
+
+        $path = '/'.preg_replace_callback(
+            '/\{(\w+)\}/',
+            fn ($m) => '{'.Str::camel($m[1]).'}',
+            substr($route->uri(), strlen('api/')),
+        );
+
+        foreach ($methods as $method) {
+            expect(isset($paths[$path][strtolower($method)]['requestBody']))->toBeTrue("{$method} {$path} has no request body");
+            $checked++;
+        }
+    }
+
+    expect($checked)->toBeGreaterThan(5);
+});
+
+test('stores answer 201 and the middleware errors are documented', function () {
+    $paths = apiDocument()['paths'];
+
+    foreach (['/v1/blocks', '/v1/common-areas', '/v1/units', '/v1/condominiums'] as $path) {
+        $responses = $paths[$path]['post']['responses'];
+        expect($responses)->toHaveKey('201')->not->toHaveKey('200')
+            ->and($responses['201']['content']['application/json']['schema']['properties']['status_code'])
+            ->toBe(['type' => 'integer', 'const' => 201]);
+    }
+
+    $webhook = $paths['/v1/whatsapp/webhook/{instance}']['post']['responses'];
+    expect($webhook['401']['content']['application/json']['schema']['properties']['code'])
+        ->toMatchArray(['const' => 'UNAUTHENTICATED']);
+
+    $panel = $paths['/v1/occurrences']['get']['responses'];
+    expect($panel['403']['content']['application/json']['schema']['properties']['code'])
+        ->toMatchArray(['const' => 'MEMBERSHIP_INVALID'])
+        ->and($panel['404']['content']['application/json']['schema']['properties']['code'])
+        ->toMatchArray(['const' => 'CONDOMINIUM_HEADER_INVALID']);
 });
