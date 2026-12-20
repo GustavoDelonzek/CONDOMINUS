@@ -35,6 +35,7 @@ function isolationRoutes(): array
 {
     return [
         'dashboard summary' => ['GET', '/api/v1/dashboard/summary', null],
+        'occurrences report' => ['GET', '/api/v1/reports/occurrences', null],
         'membership settings update' => ['PATCH', '/api/v1/memberships/{membership}', Membership::class],
         'blocks index' => ['GET', '/api/v1/blocks', null],
         'blocks store' => ['POST', '/api/v1/blocks', null],

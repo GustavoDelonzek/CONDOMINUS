@@ -29,6 +29,7 @@ function actingAsRole(Condominium $condo, EnumRoleUser $role): Tests\TestCase
 
 dataset('panel routes', [
     'dashboard summary' => ['GET', '/api/v1/dashboard/summary'],
+    'occurrences report' => ['GET', '/api/v1/reports/occurrences'],
     'blocks index' => ['GET', '/api/v1/blocks'],
     'blocks store' => ['POST', '/api/v1/blocks'],
     'units index' => ['GET', '/api/v1/units'],
