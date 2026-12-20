@@ -11,6 +11,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * A resident or porter (a membership) for the panel (#15). The phone is
  * masked by default; the full number goes only in the detail and in the
  * answers to an edit, where the syndic needs it (withFullPhone()).
+ *
+ * @mixin \App\Models\Membership
  */
 class ResidentResource extends JsonResource
 {

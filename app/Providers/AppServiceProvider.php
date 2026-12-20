@@ -7,6 +7,8 @@ use App\Database\PostgresConnection;
 use App\Enums\WhatsAppProvider;
 use App\Services\WhatsApp\EvolutionApiProvider;
 use App\Services\WhatsApp\FakeWhatsAppProvider;
+use App\Support\ApiDocumentation;
+use Dedoc\Scramble\Scramble;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
@@ -43,6 +45,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureRateLimiting();
+
+        // OpenAPI docs (#26): Scramble is a dev dependency.
+        if (class_exists(Scramble::class)) {
+            ApiDocumentation::register();
+        }
     }
 
     /**

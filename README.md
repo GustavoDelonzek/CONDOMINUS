@@ -151,6 +151,21 @@ Para as sessões com usuários há um condomínio de demonstração separado
 (`php artisan db:seed --class=DemoSeeder`); o roteiro completo do ambiente de
 teste está em [`TESTE-USUARIOS.md`](TESTE-USUARIOS.md).
 
+### Documentação da API (OpenAPI)
+
+Gerada pelo [Scramble](https://scramble.dedoc.co) a partir das rotas,
+FormRequests e Resources (dependência de desenvolvimento). Só abre com
+`APP_ENV=local` ou `APP_ENV=demo`; nos outros ambientes responde 403.
+
+- `/docs/api`: interface navegável (o "Try it" aceita o token JWT e o header `X-Condo-Id`).
+- `/docs/api.json`: o documento OpenAPI 3.1.
+
+Para exportar o JSON (anexo do TCC; a pasta `docs/` não é versionada):
+
+```bash
+docker compose exec -T app php artisan scramble:export   # grava docs/api.json
+```
+
 ## Testes
 
 Os testes de Feature rodam contra PostgreSQL (banco `condominus_test`, forçado
