@@ -19,6 +19,10 @@ Schedule::command('whatsapp:health')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('reservations:expire-pending')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('reservations:complete')->hourly()->withoutOverlapping();
 
+// Reminder on the day before (#89): sent once per reservation, between
+// 08:00 and 21:00 in the condominium's zone.
+Schedule::command('reservations:remind')->hourly()->withoutOverlapping()->onOneServer();
+
 // Retention (#6): deletes the prunable models, today the bot messages
 // older than config('privacy.message_log_retention_months').
 Schedule::command('model:prune')->daily()->withoutOverlapping();
