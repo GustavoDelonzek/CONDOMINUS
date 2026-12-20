@@ -30,6 +30,10 @@ Route::prefix('v1')->middleware([
     Route::post('login', [AuthController::class, 'login'])
         ->middleware('throttle:login');
 
+    // Outside `auth:api`: an expired token is accepted inside the refresh window (#21).
+    Route::post('refresh', [AuthController::class, 'refresh'])
+        ->middleware('throttle:refresh');
+
     // The provider can burst many events per minute: own limiter instead of `api` (#46).
     Route::post('whatsapp/webhook/{instance}', [WhatsAppController::class, 'handleWebhook'])
         ->withoutMiddleware('throttle:api')

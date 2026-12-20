@@ -47,7 +47,7 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * Rate limiters (#46). `api` is applied to every API route by
-     * `throttleApi()` in bootstrap/app.php; `login` and `whatsapp-webhook`
+     * `throttleApi()` in bootstrap/app.php; `login`, `refresh` and `whatsapp-webhook`
      * are attached to their routes.
      */
     private function configureRateLimiting(): void
@@ -66,6 +66,12 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(5)->by('login:'.$email.'|'.$request->ip()),
                 Limit::perMinute(20)->by('login-ip:'.$request->ip()),
             ];
+        });
+
+        RateLimiter::for('refresh', function (Request $request) {
+            // The panel refreshes about once per TTL per tab; 20/min per IP leaves
+            // room for several tabs and syndics behind the same NAT (#21).
+            return Limit::perMinute(20)->by('refresh:'.$request->ip());
         });
 
         RateLimiter::for('whatsapp-webhook', function (Request $request) {

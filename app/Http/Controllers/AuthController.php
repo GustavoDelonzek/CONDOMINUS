@@ -6,7 +6,6 @@ use App\Http\Requests\CreateUserRequest;
 use App\Http\Requests\LoginUserRequest;
 use App\Http\Resources\UserResource;
 use App\Http\Services\AuthService;
-use Illuminate\Http\Request;
 
 class AuthController extends Controller
 {
@@ -22,12 +21,17 @@ class AuthController extends Controller
         );
     }
 
+    public function refresh()
+    {
+        return response()->json($this->authService->refresh(), 200);
+    }
+
     public function logout()
     {
         $this->authService->logout();
 
         return response()->json([
-            'message' => 'Successfully logged out'
+            'message' => 'Successfully logged out',
         ], 200);
     }
 
