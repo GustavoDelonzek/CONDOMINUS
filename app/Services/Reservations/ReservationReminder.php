@@ -170,7 +170,10 @@ class ReservationReminder
     /**
      * *Lembrete: RS-17* — Salão de Festas
      * Amanhã (25/12), 18:00–23:00.
-     * Se não puder ir, cancele até 23/12 às 18:00: envie *menu* e escolha 3 (Meus Pedidos).
+     * Se não puder ir, cancele até 23/12 às 18:00: envie *menu* e escolha *Meus Pedidos*.
+     *
+     * The option is named, not numbered: "Meus Pedidos" is 3 in the
+     * resident menu and 2 in the porter one (#90).
      *
      * The cancellation line follows the real rule of the area
      * (ReservationLifecycleService::assertCancelableByResident): past the
@@ -207,7 +210,7 @@ class ReservationReminder
             $cancelBy = $hours > 0
                 ? 'até '.$deadline->format('d/m').' às '.$deadline->format('H:i')
                 : 'antes do início';
-            $lines[] = "Se não puder ir, cancele {$cancelBy}: envie *menu* e escolha 3 (Meus Pedidos).";
+            $lines[] = "Se não puder ir, cancele {$cancelBy}: envie *menu* e escolha *Meus Pedidos*.";
         } catch (BookingRuleViolation) {
             $lines[] = $hours > 0
                 ? "O prazo para cancelar pelo WhatsApp (até {$hours}h antes) já passou. Se não puder ir, avise o síndico."

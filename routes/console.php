@@ -20,8 +20,10 @@ Schedule::command('reservations:expire-pending')->everyFifteenMinutes()->without
 Schedule::command('reservations:complete')->hourly()->withoutOverlapping();
 
 // Reminder on the day before (#89): sent once per reservation, between
-// 08:00 and 21:00 in the condominium's zone.
-Schedule::command('reservations:remind')->hourly()->withoutOverlapping()->onOneServer();
+// 08:00 and 21:00 in the condominium's zone. The lock expires in 10
+// minutes: a run killed midway must not hold back the day's reminders
+// (the run is short and reminder_sent_at keeps it idempotent).
+Schedule::command('reservations:remind')->hourly()->withoutOverlapping(10)->onOneServer();
 
 // Retention (#6): deletes the prunable models, today the bot messages
 // older than config('privacy.message_log_retention_months').

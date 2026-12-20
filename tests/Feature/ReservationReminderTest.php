@@ -91,7 +91,7 @@ describe('the window', function () {
             ->and($this->whatsapp->lastText())->toBe(implode("\n", [
                 "*Lembrete: {$reservation->fresh()->protocol}* — Salão de Festas",
                 'Amanhã (20/12), 18:00–23:00.',
-                'Se não puder ir, cancele até 19/12 às 18:00: envie *menu* e escolha 3 (Meus Pedidos).',
+                'Se não puder ir, cancele até 19/12 às 18:00: envie *menu* e escolha *Meus Pedidos*.',
             ]))
             ->and($reservation->fresh()->reminder_sent_at)->not->toBeNull();
 
@@ -133,6 +133,34 @@ describe('the window', function () {
             ->toContain('Amanhã (20/12), 18:00–23:00.')
             ->toContain('cancele antes do início')
             ->and($here->fresh()->reminder_sent_at)->toBeNull();
+    });
+    test('the edges of the window are included', function () {
+        $near = remindReservation('2026-12-20 10:00'); // exactly 20h ahead
+        $far = remindReservation('2026-12-20 18:00'); // exactly 28h ahead
+
+        remind();
+
+        expect($this->whatsapp->sent)->toHaveCount(2)
+            ->and($near->fresh()->reminder_sent_at)->not->toBeNull()
+            ->and($far->fresh()->reminder_sent_at)->not->toBeNull();
+    });
+
+    test('two condominiums due in the same run: each through its own instance, to its own resident', function () {
+        $other = remindCondo(REMIND_SP, 'other-inst');
+        $area = CommonArea::factory()->create(['condominium_id' => $other->id, 'name' => 'Churrasqueira', 'booking_rules' => ['cancel_until_hours' => 24]]);
+        $neighbor = remindResident($other, '+5541999990005');
+
+        remindReservation('2026-12-20 18:00');
+        remindReservation('2026-12-20 17:00', extra: ['condo' => $other, 'area' => $area, 'user' => $neighbor]);
+
+        remind();
+
+        $sent = collect($this->whatsapp->sent)->keyBy('instance');
+        expect($sent)->toHaveCount(2)
+            ->and($sent['condo-inst']['to'])->toBe('5541999990001')
+            ->and($sent['other-inst']['to'])->toBe('5541999990005')
+            ->and(MessageLog::where('condominium_id', $this->condo->id)->sole()->user_id)->toBe($this->resident->id)
+            ->and(MessageLog::where('condominium_id', $other->id)->sole()->user_id)->toBe($neighbor->id);
     });
 });
 
@@ -192,6 +220,20 @@ describe('quiet hours', function () {
 
         expect($this->whatsapp->sent)->toBeEmpty()
             ->and($reservation->fresh()->reminder_sent_at)->toBeNull();
+    });
+
+    test('21:00 is still a sending hour, 21:01 is not', function () {
+        $atNine = remindReservation('2026-12-20 18:00');
+        $this->travelTo(CarbonImmutable::parse('2026-12-19 21:00', REMIND_SP));
+        remind();
+
+        $afterNine = remindReservation('2026-12-20 23:00');
+        $this->travelTo(CarbonImmutable::parse('2026-12-19 21:01', REMIND_SP));
+        remind();
+
+        expect($this->whatsapp->sent)->toHaveCount(1)
+            ->and($atNine->fresh()->reminder_sent_at)->not->toBeNull()
+            ->and($afterNine->fresh()->reminder_sent_at)->toBeNull();
     });
 
     test('a window that fell in the night is caught at 08:00, while not started', function () {
@@ -274,5 +316,6 @@ test('the scheduler runs it every hour', function () {
     expect($event)->not->toBeNull()
         ->and($event->expression)->toBe('0 * * * *')
         ->and($event->withoutOverlapping)->toBeTrue()
+        ->and($event->expiresAt)->toBe(10)
         ->and($event->onOneServer)->toBeTrue();
 });
