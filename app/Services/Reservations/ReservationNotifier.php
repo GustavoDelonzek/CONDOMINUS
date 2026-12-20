@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\WhatsappInstance;
 use App\Services\WhatsApp\OutgoingMessage;
 use App\Support\LocalDate;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -90,6 +91,10 @@ class ReservationNotifier
     {
         try {
             return DB::transaction(fn () => $this->sendToSyndics($reservation));
+        } catch (DeadlockException $e) {
+            // Not rolled back to the savepoint: the whole transaction is
+            // aborted, so the caller cannot go on with it.
+            throw $e;
         } catch (Throwable $e) {
             report($e);
 
