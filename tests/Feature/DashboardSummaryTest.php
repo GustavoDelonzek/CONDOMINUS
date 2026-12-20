@@ -1,0 +1,367 @@
+<?php
+
+use App\Bot\BotFlow;
+use App\Bot\ConversationOutcome;
+use App\Http\Enums\EnumRoleUser;
+use App\Models\BotConversation;
+use App\Models\CommonArea;
+use App\Models\Condominium;
+use App\Models\Membership;
+use App\Models\MessageLog;
+use App\Models\Occurrence;
+use App\Models\Reservation;
+use App\Models\Unit;
+use App\Models\User;
+use App\Models\WhatsappInstance;
+use Carbon\CarbonImmutable;
+
+/*
+| #32: GET /v1/dashboard/summary, the home of the panel. Pending block
+| (unanswered occurrences, pending reservations), KPIs of the period with
+| the median time to the first reply, WhatsApp state. Management only,
+| scoped to the X-Condo-Id condominium, cached for 60 s.
+*/
+
+beforeEach(function () {
+    // 12:00 in São Paulo. The default period (30 days) starts on 20/11 at
+    // 00:00 there, 03:00 UTC.
+    $this->now = CarbonImmutable::parse('2026-12-19 15:00:00', 'UTC');
+    $this->travelTo($this->now);
+
+    $this->condo = Condominium::factory()->create(['timezone' => 'America/Sao_Paulo']);
+    $this->other = Condominium::factory()->create(['timezone' => 'America/Sao_Paulo']);
+    $this->client = actingAsSyndic($this->condo);
+});
+
+/**
+ * Occurrences of $condo sharing one unit and one resident, so a hundred of
+ * them do not create a hundred units.
+ */
+function dashboardOccurrences(Condominium $condo, int $count, array $attributes = [])
+{
+    $unit = Unit::factory()->create(['condominium_id' => $condo->id]);
+    $user = User::factory()->create();
+
+    return Occurrence::factory()->count($count)->create(array_merge([
+        'condominium_id' => $condo->id,
+        'unit_id' => $unit->id,
+        'user_id' => $user->id,
+    ], $attributes));
+}
+
+/**
+ * The test app reuses the JWT parser and guard across requests; reset them
+ * as a fresh request would (see RateLimitTest).
+ */
+function dashboardSwitchUser(): void
+{
+    app()->forgetInstance('tymon.jwt');
+    app('auth')->forgetGuards();
+}
+
+function dashboardReservations(Condominium $condo, int $count, string $status = 'pending')
+{
+    $area = CommonArea::factory()->create(['condominium_id' => $condo->id]);
+    $unit = Unit::factory()->create(['condominium_id' => $condo->id]);
+    $user = User::factory()->create();
+
+    return Reservation::factory()->count($count)->status($status)->create([
+        'condominium_id' => $condo->id,
+        'common_area_id' => $area->id,
+        'unit_id' => $unit->id,
+        'user_id' => $user->id,
+    ]);
+}
+
+test('residents get 403 and management gets the summary', function () {
+    $resident = User::factory()->create();
+    Membership::factory()->resident()->create(['user_id' => $resident->id, 'condominium_id' => $this->condo->id]);
+
+    actingAsJwt($resident, ['X-Condo-Id' => $this->condo->id])
+        ->getJson('/api/v1/dashboard/summary')
+        ->assertForbidden();
+
+    dashboardSwitchUser();
+    $admin = User::factory()->create();
+    Membership::factory()->role(EnumRoleUser::COMPANY_ADMIN)->create(['user_id' => $admin->id, 'condominium_id' => $this->condo->id]);
+
+    actingAsJwt($admin, ['X-Condo-Id' => $this->condo->id])
+        ->getJson('/api/v1/dashboard/summary')
+        ->assertOk();
+});
+
+test('a syndic of another condominium gets 403', function () {
+    actingAsSyndic($this->other)
+        ->withHeader('X-Condo-Id', $this->condo->id)
+        ->getJson('/api/v1/dashboard/summary')
+        ->assertForbidden();
+});
+
+test('an empty condominium has zeros, no median and empty lists', function () {
+    $this->client->getJson('/api/v1/dashboard/summary')
+        ->assertOk()
+        ->assertExactJson([
+            'status_code' => 200,
+            'data' => [
+                'period' => [
+                    'days' => 30,
+                    'from' => '2026-11-20T03:00:00.000000Z',
+                    'to' => '2026-12-19T15:00:00.000000Z',
+                ],
+                'kpis' => [
+                    'occurrences' => [
+                        'open' => 0,
+                        'in_progress' => 0,
+                        'resolved_in_period' => 0,
+                        'median_first_response_seconds' => null,
+                        'responded_in_period' => 0,
+                    ],
+                    'reservations' => ['pending' => 0],
+                    'bot' => ['conversations' => 0, 'completed' => 0, 'messages_received' => 0],
+                ],
+                'pending' => [
+                    'occurrences' => ['total' => 0, 'items' => []],
+                    'reservations' => ['total' => 0, 'items' => []],
+                ],
+                'whatsapp' => ['status' => 'not_configured', 'connected' => false],
+                'generated_at' => '2026-12-19T15:00:00.000000Z',
+            ],
+        ]);
+});
+
+test('counts are right with more than 100 records and ignore other condominiums', function () {
+    $inPeriod = $this->now->subDays(3);
+    $beforePeriod = $this->now->subDays(40);
+
+    // 60 open: 50 without a reply, 10 already answered.
+    dashboardOccurrences($this->condo, 50);
+    dashboardOccurrences($this->condo, 10, ['first_response_at' => $inPeriod, 'created_at' => $inPeriod->subHour()]);
+    dashboardOccurrences($this->condo, 45, ['status' => 'in_progress']);
+    // Resolved in the period, also when closed afterwards.
+    dashboardOccurrences($this->condo, 30, ['status' => 'resolved', 'resolved_at' => $inPeriod]);
+    dashboardOccurrences($this->condo, 2, ['status' => 'closed', 'resolved_at' => $inPeriod, 'closed_at' => $inPeriod]);
+    // Out: resolved before the period, closed without being resolved, deleted.
+    dashboardOccurrences($this->condo, 5, ['status' => 'resolved', 'resolved_at' => $beforePeriod]);
+    dashboardOccurrences($this->condo, 2, ['status' => 'closed', 'closed_at' => $inPeriod]);
+    dashboardOccurrences($this->condo, 3)->each->delete();
+
+    dashboardReservations($this->condo, 105);
+    dashboardReservations($this->condo, 5, 'confirmed');
+
+    // Another condominium: nothing of it may show up.
+    dashboardOccurrences($this->other, 20);
+    dashboardOccurrences($this->other, 4, ['status' => 'resolved', 'resolved_at' => $inPeriod]);
+    dashboardReservations($this->other, 3);
+
+    $response = $this->client->getJson('/api/v1/dashboard/summary')->assertOk();
+
+    expect($response->json('data.kpis.occurrences'))->toMatchArray([
+        'open' => 60,
+        'in_progress' => 45,
+        'resolved_in_period' => 32,
+        'responded_in_period' => 10,
+    ])
+        ->and($response->json('data.kpis.reservations.pending'))->toBe(105)
+        ->and($response->json('data.pending.occurrences.total'))->toBe(50)
+        ->and($response->json('data.pending.occurrences.items'))->toHaveCount(5)
+        ->and($response->json('data.pending.reservations.total'))->toBe(105)
+        ->and($response->json('data.pending.reservations.items'))->toHaveCount(5);
+
+    $ownIds = Occurrence::where('condominium_id', $this->condo->id)->pluck('id')->all();
+    expect(collect($response->json('data.pending.occurrences.items'))->pluck('id')->diff($ownIds))->toBeEmpty();
+});
+
+test('median time to the first reply covers the replies of the period', function () {
+    // Replied in the period after 1 h, 2 h, 10 h and 100 h: median 6 h.
+    foreach ([1, 2, 10, 100] as $hours) {
+        $created = $this->now->subDays(10);
+        dashboardOccurrences($this->condo, 1, [
+            'status' => 'in_progress',
+            'created_at' => $created,
+            'first_response_at' => $created->addHours($hours),
+        ]);
+    }
+
+    // Replied before the period: left out however slow it was.
+    dashboardOccurrences($this->condo, 1, [
+        'created_at' => $this->now->subDays(80),
+        'first_response_at' => $this->now->subDays(40),
+    ]);
+    // Not replied yet.
+    dashboardOccurrences($this->condo, 1);
+    // Another condominium, replied after 1000 h inside the period.
+    dashboardOccurrences($this->other, 1, [
+        'created_at' => $this->now->subHours(1001),
+        'first_response_at' => $this->now->subHour(),
+    ]);
+
+    $this->client->getJson('/api/v1/dashboard/summary')
+        ->assertOk()
+        ->assertJsonPath('data.kpis.occurrences.median_first_response_seconds', 6 * 3600)
+        ->assertJsonPath('data.kpis.occurrences.responded_in_period', 4);
+});
+
+test('the period is whole days in the condominium time zone', function () {
+    // Resolved yesterday at 23:59 in São Paulo and today at 00:00.
+    dashboardOccurrences($this->condo, 1, ['status' => 'resolved', 'resolved_at' => CarbonImmutable::parse('2026-12-19 02:59:00', 'UTC')]);
+    dashboardOccurrences($this->condo, 1, ['status' => 'resolved', 'resolved_at' => CarbonImmutable::parse('2026-12-19 03:00:00', 'UTC')]);
+
+    $this->client->getJson('/api/v1/dashboard/summary?days=1')
+        ->assertOk()
+        ->assertJsonPath('data.period.days', 1)
+        ->assertJsonPath('data.period.from', '2026-12-19T03:00:00.000000Z')
+        ->assertJsonPath('data.kpis.occurrences.resolved_in_period', 1);
+
+    $this->client->getJson('/api/v1/dashboard/summary?days=2')
+        ->assertOk()
+        ->assertJsonPath('data.kpis.occurrences.resolved_in_period', 2);
+});
+
+test('pending occurrences are the unanswered open ones, the oldest first', function () {
+    dashboardOccurrences($this->condo, 1, ['created_at' => $this->now->subHour()]);
+    $oldest = dashboardOccurrences($this->condo, 1, [
+        'created_at' => $this->now->subDays(3),
+        'title' => 'Vazamento na garagem',
+        'priority' => 'high',
+    ])->first();
+    $middle = dashboardOccurrences($this->condo, 1, ['created_at' => $this->now->subDay()])->first();
+    // Answered, or already in progress: not pending.
+    dashboardOccurrences($this->condo, 1, ['created_at' => $this->now->subDays(5), 'first_response_at' => $this->now->subDays(4)]);
+    dashboardOccurrences($this->condo, 1, ['created_at' => $this->now->subDays(6), 'status' => 'in_progress']);
+
+    $response = $this->client->getJson('/api/v1/dashboard/summary?limit=2')
+        ->assertOk()
+        ->assertJsonPath('data.pending.occurrences.total', 3);
+
+    expect(collect($response->json('data.pending.occurrences.items'))->pluck('id')->all())->toBe([$oldest->id, $middle->id])
+        ->and($response->json('data.pending.occurrences.items.0'))->toBe([
+            'id' => $oldest->id,
+            'protocol' => $oldest->protocol,
+            'title' => 'Vazamento na garagem',
+            'category' => 'maintenance',
+            'priority' => 'high',
+            'created_at' => '2026-12-16T15:00:00.000000Z',
+            'age_seconds' => 3 * 86400,
+        ]);
+});
+
+test('pending reservations come soonest event first', function () {
+    $area = CommonArea::factory()->create(['condominium_id' => $this->condo->id, 'name' => 'Salão de festas']);
+    $make = fn (CarbonImmutable $start, string $status = 'pending') => Reservation::factory()->status($status)->create([
+        'condominium_id' => $this->condo->id,
+        'common_area_id' => $area->id,
+        'start_time' => $start,
+    ]);
+
+    $later = $make($this->now->addDays(10));
+    $sooner = $make($this->now->addDays(2));
+    $make($this->now->addDays(1), 'confirmed');
+
+    $response = $this->client->getJson('/api/v1/dashboard/summary')
+        ->assertOk()
+        ->assertJsonPath('data.pending.reservations.total', 2);
+
+    expect(collect($response->json('data.pending.reservations.items'))->pluck('id')->all())->toBe([$sooner->id, $later->id])
+        ->and($response->json('data.pending.reservations.items.0'))->toMatchArray([
+            'protocol' => $sooner->protocol,
+            'title' => 'Salão de festas',
+            'common_area' => ['id' => $area->id, 'name' => 'Salão de festas'],
+            'start_time' => '2026-12-21T15:00:00.000000Z',
+            'end_time' => '2026-12-21T17:00:00.000000Z',
+            'created_at' => '2026-12-19T15:00:00.000000Z',
+            'age_seconds' => 0,
+        ]);
+});
+
+test('bot numbers count conversations with a task and messages received in the period', function () {
+    $user = User::factory()->create();
+    $conversation = fn (Condominium $condo, ?BotFlow $flow) => BotConversation::factory()->create([
+        'condominium_id' => $condo->id,
+        'user_id' => $user->id,
+        'flow' => $flow,
+    ]);
+    $message = fn (Condominium $condo, string $direction) => MessageLog::create([
+        'condominium_id' => $condo->id,
+        'user_id' => $user->id,
+        'phone_number' => '+5541999990000',
+        'direction' => $direction,
+        'status' => $direction === 'inbound' ? 'received' : 'sent',
+        'content' => 'oi',
+    ]);
+
+    // Before the period.
+    $this->travelTo($this->now->subDays(40));
+    $conversation($this->condo, BotFlow::OCCURRENCE)->close(ConversationOutcome::COMPLETED);
+    $message($this->condo, 'inbound');
+
+    $this->travelTo($this->now->subDays(2));
+    $conversation($this->condo, BotFlow::OCCURRENCE)->close(ConversationOutcome::COMPLETED);
+    $conversation($this->condo, BotFlow::RESERVATION)->close(ConversationOutcome::CANCELLED);
+    // Only the menu: not a task.
+    $conversation($this->condo, null)->close(ConversationOutcome::CANCELLED);
+    $message($this->condo, 'inbound');
+    $message($this->condo, 'inbound');
+    $message($this->condo, 'outbound');
+    $conversation($this->other, BotFlow::OCCURRENCE)->close(ConversationOutcome::COMPLETED);
+    $message($this->other, 'inbound');
+
+    $this->travelTo($this->now);
+    // Still open.
+    $conversation($this->condo, BotFlow::PROTOCOL);
+
+    $this->client->getJson('/api/v1/dashboard/summary')
+        ->assertOk()
+        ->assertJsonPath('data.kpis.bot', ['conversations' => 3, 'completed' => 1, 'messages_received' => 2]);
+});
+
+test('whatsapp state comes from the stored instance', function (string $status, bool $connected) {
+    WhatsappInstance::create([
+        'condominium_id' => $this->condo->id,
+        'instance_id' => 'condo-'.$this->condo->id,
+        'instance_token' => 'token-ficticio',
+        'status' => $status,
+    ]);
+
+    $this->client->getJson('/api/v1/dashboard/summary')
+        ->assertOk()
+        ->assertJsonPath('data.whatsapp', ['status' => $status, 'connected' => $connected]);
+})->with([
+    'connected' => ['open', true],
+    'disconnected' => ['close', false],
+    'connecting' => ['connecting', false],
+]);
+
+test('the summary is cached for 60 seconds per condominium', function () {
+    dashboardOccurrences($this->condo, 2);
+    dashboardOccurrences($this->other, 7);
+
+    $this->client->getJson('/api/v1/dashboard/summary')->assertJsonPath('data.kpis.occurrences.open', 2);
+
+    // The other condominium does not get the cached numbers.
+    dashboardSwitchUser();
+    actingAsSyndic($this->other)->getJson('/api/v1/dashboard/summary')
+        ->assertJsonPath('data.kpis.occurrences.open', 7);
+    // Back to a syndic of the first one.
+    dashboardSwitchUser();
+    $this->client = actingAsSyndic($this->condo);
+
+    dashboardOccurrences($this->condo, 1);
+
+    $this->travel(59)->seconds();
+    $this->client->getJson('/api/v1/dashboard/summary')->assertJsonPath('data.kpis.occurrences.open', 2);
+    // Another period is another entry.
+    $this->client->getJson('/api/v1/dashboard/summary?days=7')->assertJsonPath('data.kpis.occurrences.open', 3);
+
+    $this->travel(2)->seconds();
+    $this->client->getJson('/api/v1/dashboard/summary')->assertJsonPath('data.kpis.occurrences.open', 3);
+});
+
+test('days and limit are validated', function () {
+    $this->client->getJson('/api/v1/dashboard/summary?days=0')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('days');
+
+    $this->client->getJson('/api/v1/dashboard/summary?limit=50')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('limit');
+});

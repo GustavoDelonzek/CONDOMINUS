@@ -56,7 +56,8 @@ final class ListingFilters
         }
     }
 
-    private static function timezone(string $condominiumId): string
+    /** The condominium's time zone, São Paulo when unset. */
+    public static function timezone(string $condominiumId): string
     {
         return Condominium::whereKey($condominiumId)->value('timezone') ?? 'America/Sao_Paulo';
     }

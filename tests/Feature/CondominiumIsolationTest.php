@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\Route;
 function isolationRoutes(): array
 {
     return [
+        'dashboard summary' => ['GET', '/api/v1/dashboard/summary', null],
         'blocks index' => ['GET', '/api/v1/blocks', null],
         'blocks store' => ['POST', '/api/v1/blocks', null],
         'blocks show' => ['GET', '/api/v1/blocks/{block}', Block::class],
