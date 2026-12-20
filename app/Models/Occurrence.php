@@ -45,6 +45,12 @@ class Occurrence extends Model
         return ProtocolNumber::OCCURRENCE;
     }
 
+    /**
+     * Where an occurrence without a unit comes from: only a porter registers
+     * one (#90), about the entrance or a common area.
+     */
+    public const NO_UNIT_LOCATION = 'Portaria';
+
     /** Length of the start of the description kept in a derived title. */
     public const TITLE_EXCERPT = 60;
 
@@ -84,6 +90,28 @@ class Occurrence extends Model
         $excerpt = Str::limit(Str::squish($description), self::TITLE_EXCERPT, '…', preserveWords: true);
 
         return $excerpt === '' ? $category->label() : "{$category->label()}: {$excerpt}";
+    }
+
+    /**
+     * "Bloco A - 101", "Unidade 101", or "Portaria" for one without a unit
+     * (#90). A removed unit (soft-deleted) shows "—".
+     */
+    public function locationLabel(): string
+    {
+        if ($this->unit_id === null) {
+            return self::NO_UNIT_LOCATION;
+        }
+
+        /** @var Unit|null $unit */
+        $unit = $this->unit;
+        /** @var Block|null $block */
+        $block = $unit?->block;
+
+        return match (true) {
+            $unit === null => '—',
+            $block !== null => "{$block->name} - {$unit->number}",
+            default => "Unidade {$unit->number}",
+        };
     }
 
     public function statusEnum(): OccurrenceStatus

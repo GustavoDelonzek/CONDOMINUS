@@ -241,21 +241,16 @@ describe('"Falar com o síndico" (#12)', function () {
             ->ended_at->toBeNull();
     });
 
-    it('is for residents with a unit', function () {
-        $porter = User::factory()->create(['phone_number' => '+5541922221111']);
-        Membership::factory()->role(App\Http\Enums\EnumRoleUser::PORTER)->create([
-            'user_id' => $porter->id,
-            'condominium_id' => $this->condo->id,
-        ]);
-
-        sendFromWhatsApp('5541922221111@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
-        sendFromWhatsApp('5541922221111@s.whatsapp.net', '4', $this->condo, $this->whatsapp);
+    // A porter may write too: see PorterBotTest (#90).
+    it('is for residents with a unit, not for a syndic', function () {
+        sendFromWhatsApp('5541933332222@s.whatsapp.net', 'oi', $this->condo, $this->whatsapp);
+        sendFromWhatsApp('5541933332222@s.whatsapp.net', '4', $this->condo, $this->whatsapp);
 
         expect($this->whatsapp->texts()[1])
             ->toBe('Falar com o síndico está disponível só para moradores vinculados a uma unidade.')
             ->and(Occurrence::count())->toBe(0);
 
-        sendFromWhatsApp('5541922221111@s.whatsapp.net', 'sindico', $this->condo, $this->whatsapp);
+        sendFromWhatsApp('5541933332222@s.whatsapp.net', 'sindico', $this->condo, $this->whatsapp);
 
         expect($this->whatsapp->texts())->toContain('Falar com o síndico está disponível só para moradores vinculados a uma unidade.')
             ->and(Occurrence::count())->toBe(0);

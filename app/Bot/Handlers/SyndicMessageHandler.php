@@ -72,7 +72,7 @@ class SyndicMessageHandler implements StateHandler
     {
         return match (Options::pick($input, self::CONFIRM_OPTIONS, self::CONFIRM_ALIASES)) {
             0 => $this->register($conversation, $data),
-            1 => Transition::reply(Messages::CANCELLED, Messages::MENU)
+            1 => Transition::reply(Messages::CANCELLED, Messages::menu($conversation))
                 ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU),
             default => Transition::reply('Responda *1* para enviar ou *2* para cancelar.')->invalid(),
         };
@@ -86,6 +86,13 @@ class SyndicMessageHandler implements StateHandler
         // Only a conversation saved without the message (none today) lacks it.
         if (! isset($data['message'])) {
             return Transition::reply(self::PROMPT)->to(BotState::SYNDIC_MESSAGE, []);
+        }
+
+        // Without a unit, only a porter writes (#90): the porter link may
+        // have been deactivated mid-task while another link stays.
+        if ($conversation->unit_id === null && ! $conversation->isPorter()) {
+            return MenuHandler::syndicMessageResidentsOnly()
+                ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
         }
 
         // One transaction: the occurrence and its "created" event (#39).

@@ -67,7 +67,7 @@ class OccurrenceHandler implements StateHandler
             BotState::OCCURRENCE_CATEGORY => $this->category($input, $data),
             BotState::OCCURRENCE_DESCRIPTION => Transition::reply(self::PHOTO_PROMPT)
                 ->to(BotState::OCCURRENCE_PHOTO, [...$data, 'description' => $input->text]),
-            BotState::OCCURRENCE_PHOTO => $this->photo($input, $data),
+            BotState::OCCURRENCE_PHOTO => $this->photo($conversation, $input, $data),
             default => $this->confirm($conversation, $input, $data),
         };
     }
@@ -103,7 +103,7 @@ class OccurrenceHandler implements StateHandler
      * before (after "voltar"); "pular" drops it. Its caption, if any,
      * goes with it to the timeline.
      */
-    private function photo(Input $input, array $data): Transition
+    private function photo(BotConversation $conversation, Input $input, array $data): Transition
     {
         unset($data['photo']);
 
@@ -113,7 +113,7 @@ class OccurrenceHandler implements StateHandler
                 return Transition::reply('Não consegui receber a foto. Envie de novo ou digite *pular*.')->invalid();
             }
 
-            return $this->confirmation([
+            return $this->confirmation($conversation, [
                 ...$data,
                 'photo' => ['message_id' => $input->messageId, 'caption' => $input->text],
             ]);
@@ -124,7 +124,7 @@ class OccurrenceHandler implements StateHandler
         }
 
         if (in_array($input->normalized(), self::SKIP_PHOTO, true)) {
-            return $this->confirmation($data);
+            return $this->confirmation($conversation, $data);
         }
 
         return Transition::reply('Envie uma foto do problema ou digite *pular* para seguir sem foto.')->invalid();
@@ -132,8 +132,9 @@ class OccurrenceHandler implements StateHandler
 
     /**
      * The summary of what will be registered, with the choice to confirm.
+     * A porter's has no unit: it says where it comes from (#90).
      */
-    private function confirmation(array $data): Transition
+    private function confirmation(BotConversation $conversation, array $data): Transition
     {
         $category = OccurrenceCategory::tryFrom($data['category'] ?? '');
 
@@ -144,9 +145,10 @@ class OccurrenceHandler implements StateHandler
 
         $description = Str::limit($data['description'], self::SUMMARY_EXCERPT, '…');
         $photo = isset($data['photo']) ? 'Foto: 1 anexada' : 'Foto: não enviada';
+        $location = $conversation->isPorter() ? 'Local: '.Occurrence::NO_UNIT_LOCATION."\n" : '';
 
         return Transition::reply(
-            "*Confira sua ocorrência:*\nAssunto: {$category->label()}\nDescrição: {$description}\n{$photo}\n\n"
+            "*Confira sua ocorrência:*\n{$location}Assunto: {$category->label()}\nDescrição: {$description}\n{$photo}\n\n"
             .Options::render('Está tudo certo?', self::CONFIRM_OPTIONS)
             ."\n\n_Para trocar a foto ou corrigir a descrição, digite *voltar*._",
         )->to(BotState::OCCURRENCE_CONFIRM, $data);
@@ -156,7 +158,7 @@ class OccurrenceHandler implements StateHandler
     {
         return match (Options::pick($input, self::CONFIRM_OPTIONS, self::CONFIRM_ALIASES)) {
             0 => $this->register($conversation, $data),
-            1 => Transition::reply(Messages::CANCELLED, Messages::MENU)
+            1 => Transition::reply(Messages::CANCELLED, Messages::menu($conversation))
                 ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU),
             default => Transition::reply('Responda *1* para confirmar ou *2* para cancelar.')->invalid(),
         };
@@ -164,6 +166,13 @@ class OccurrenceHandler implements StateHandler
 
     private function register(BotConversation $conversation, array $data): Transition
     {
+        // Without a unit, only a porter registers one (#90): the porter link
+        // may have been deactivated mid-task while another link stays.
+        if ($conversation->unit_id === null && ! $conversation->isPorter()) {
+            return MenuHandler::residentsOnly('ocorrências')
+                ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
+        }
+
         // One transaction: the occurrence and its "created" event (#39).
         $occurrence = DB::transaction(fn () => Occurrence::create([
             'condominium_id' => $conversation->condominium_id,

@@ -18,6 +18,10 @@ class MenuHandler implements StateHandler
 
     public function handle(BotConversation $conversation, Input $input, BotContext $context): Transition
     {
+        if ($conversation->isPorter()) {
+            return $this->porter($conversation, $input, $context);
+        }
+
         return match (Options::pick($input, Messages::MENU_OPTIONS, Messages::MENU_ALIASES)) {
             0 => $this->occurrence($conversation),
             1 => $this->reservation($conversation),
@@ -30,6 +34,23 @@ class MenuHandler implements StateHandler
     public function back(BotConversation $conversation, BotContext $context): ?Transition
     {
         return null;
+    }
+
+    /**
+     * The porter's menu (#90): occurrence, "Meus pedidos" and "Falar com o
+     * síndico", numbered 1 to 3. Asking for a reservation by name gets a
+     * short answer instead of "opção inválida".
+     */
+    private function porter(BotConversation $conversation, Input $input, BotContext $context): Transition
+    {
+        return match (Options::pick($input, Messages::PORTER_MENU_OPTIONS, Messages::PORTER_MENU_ALIASES)) {
+            0 => self::startOccurrence(),
+            1 => $this->myRequests->open($conversation, $context),
+            2 => self::syndicMessage($conversation),
+            default => in_array($input->normalized(), [...Messages::MENU_ALIASES[1], 'fazer reserva'], true)
+                ? Transition::reply(Messages::RESERVATION_RESIDENTS_ONLY, Messages::PORTER_MENU)
+                : Transition::reply('Opção inválida. Responda com o número de 1 a 3.', Messages::PORTER_MENU)->invalid(),
+        };
     }
 
     /**
@@ -54,7 +75,8 @@ class MenuHandler implements StateHandler
      */
     public static function syndicMessage(BotConversation $conversation): Transition
     {
-        if (! $conversation->unit_id) {
+        // A porter has no unit and may write too (#90).
+        if (! $conversation->unit_id && ! $conversation->isPorter()) {
             return self::syndicMessageResidentsOnly();
         }
 
@@ -69,6 +91,11 @@ class MenuHandler implements StateHandler
             return self::residentsOnly('ocorrências');
         }
 
+        return self::startOccurrence();
+    }
+
+    private static function startOccurrence(): Transition
+    {
         return Transition::reply(OccurrenceHandler::categoryPrompt())
             ->to(BotState::OCCURRENCE_CATEGORY)
             ->flow(BotFlow::OCCURRENCE);
@@ -104,7 +131,7 @@ class MenuHandler implements StateHandler
         );
     }
 
-    /** "Falar com o síndico" without a unit, e.g. a porter: not about the panel. */
+    /** "Falar com o síndico" without a unit and not a porter (a syndic): not about the panel. */
     public static function syndicMessageResidentsOnly(): Transition
     {
         return Transition::reply(

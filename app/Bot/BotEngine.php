@@ -170,7 +170,7 @@ class BotEngine
         $greeting = match ($conversation->state) {
             BotState::UNIT_CONFIRM, BotState::PRIVACY_NOTICE => OnboardingHandler::prompt($conversation),
             BotState::UNIT_CHOICE => UnitChoiceHandler::question($conversation->data['units']),
-            default => Messages::MENU,
+            default => Messages::menu($conversation),
         };
 
         return $input->isText() ? [$greeting] : [Messages::MEDIA_NOT_UNDERSTOOD, $greeting];
@@ -249,10 +249,10 @@ class BotEngine
     private function toMenu(BotConversation $conversation): Transition
     {
         if ($conversation->flow === null) {
-            return Transition::reply(Messages::MENU)->to(BotState::MENU, []);
+            return Transition::reply(Messages::menu($conversation))->to(BotState::MENU, []);
         }
 
-        return Transition::reply(Messages::CANCELLED, Messages::MENU)
+        return Transition::reply(Messages::CANCELLED, Messages::menu($conversation))
             ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
     }
 
@@ -263,8 +263,8 @@ class BotEngine
      */
     private function toSyndic(BotConversation $conversation): Transition
     {
-        // Only for a unit (occurrences need one): back to the menu, cancelling a task.
-        if (! $conversation->unit_id) {
+        // Only for a unit or a porter (#90): back to the menu, cancelling a task.
+        if (! $conversation->unit_id && ! $conversation->isPorter()) {
             $transition = MenuHandler::syndicMessageResidentsOnly();
 
             return $conversation->flow === null

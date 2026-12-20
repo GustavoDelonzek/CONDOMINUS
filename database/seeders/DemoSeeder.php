@@ -41,6 +41,8 @@ use Illuminate\Support\Str;
  * are refreshed on each run: the scheduler expires a pending request 48h
  * after it was made, so rerunning before a session brings the queue back.
  *
+ * Also one porter (#90), who uses only the bot.
+ *
  * Every phone is fictitious (+55 11 90000-01xx). No bot conversation nor
  * message log is seeded: those are the telemetry of the evaluation (#48)
  * and must hold only what the participants did. The syndic is not told of
@@ -53,6 +55,9 @@ class DemoSeeder extends Seeder
     public const TIMEZONE = 'America/Sao_Paulo';
 
     public const SYNDIC_EMAIL = 'sindico@demo.condominus.test';
+
+    /** Fictitious, like every phone of the seed. */
+    public const PORTER_PHONE = '+5511900000111';
 
     private Condominium $condominium;
 
@@ -80,6 +85,7 @@ class DemoSeeder extends Seeder
                 $this->seedCondominium();
                 $this->seedSyndic();
                 $this->seedResidents();
+                $this->seedPorter();
                 $this->seedCommonAreas();
                 $this->seedOccurrences();
                 $this->seedReservations();
@@ -221,6 +227,44 @@ class DemoSeeder extends Seeder
 
             $this->residents[$key] = ['user' => $user, 'unit' => $unit];
         }
+    }
+
+    /**
+     * One active porter (#90): no unit, no panel login (no e-mail nor
+     * password), already through the onboarding. Kept as the panel left it,
+     * and not brought back once removed, like the residents.
+     */
+    private function seedPorter(): void
+    {
+        $user = User::withTrashed()->where('phone_number', self::PORTER_PHONE)->first();
+        if ($user?->trashed()) {
+            return;
+        }
+        $user ??= User::create(['phone_number' => self::PORTER_PHONE, 'full_name' => 'Rogério Souza']);
+
+        $exists = Membership::withTrashed()
+            ->where('user_id', $user->id)
+            ->where('condominium_id', $this->condominium->id)
+            ->where('role', EnumRoleUser::PORTER->value)
+            ->exists();
+
+        if ($exists) {
+            return;
+        }
+
+        $joined = now()->subMonths(3);
+
+        Membership::create([
+            'user_id' => $user->id,
+            'condominium_id' => $this->condominium->id,
+            'role' => EnumRoleUser::PORTER->value,
+            'display_name' => 'Rogério Souza',
+            'is_active' => true,
+            'starts_at' => $joined,
+            'unit_confirmed_at' => $joined->copy()->addDay(),
+            'privacy_notice_ack_at' => $joined->copy()->addDay(),
+            'privacy_notice_version' => config('privacy.notice_version'),
+        ]);
     }
 
     /**

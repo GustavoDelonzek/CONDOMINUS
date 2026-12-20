@@ -213,7 +213,7 @@ class OnboardingHandler implements StateHandler
 
         return count($units) > 1
             ? Transition::reply(UnitChoiceHandler::question($units))->to(BotState::UNIT_CHOICE, ['units' => $units])
-            : Transition::reply(Messages::MENU)->to(BotState::MENU, []);
+            : Transition::reply(Messages::menu($conversation))->to(BotState::MENU, []);
     }
 
     /**
