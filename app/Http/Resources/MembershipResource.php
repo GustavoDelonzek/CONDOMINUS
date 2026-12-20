@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Http\Enums\EnumRoleUser;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -18,6 +19,11 @@ class MembershipResource extends JsonResource
             'id' => $this->id,
             'role' => $this->role,
             'is_active' => $this->is_active,
+            // Only a syndic is warned of new occurrences (#73).
+            'notify_new_occurrences' => $this->when(
+                $this->role === EnumRoleUser::SYNDIC->value,
+                fn () => (bool) $this->notify_new_occurrences,
+            ),
             'condominium' => $this->whenLoaded('condominium', fn () => [
                 'id' => $this->condominium->id,
                 'name' => $this->condominium->name,
