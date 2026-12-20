@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Tenancy\TenantContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -89,6 +90,21 @@ class Membership extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id', 'id');
+    }
+
+    /**
+     * The route binding ({resident}, {membership}) finds only links of the
+     * panel's condominium (#45): another condominium's answers 404. Not a
+     * global scope as in BelongsToCondominium: the links are how the user
+     * reaches a condominium, and some checks look at the person's links in
+     * other condominiums (ResidentService::ownsPerson).
+     */
+    public function resolveRouteBinding($value, $field = null)
+    {
+        $membership = parent::resolveRouteBinding($value, $field);
+        $condominiumId = app(TenantContext::class)->condominiumId();
+
+        return $membership && $condominiumId && $membership->getAttribute('condominium_id') !== $condominiumId ? null : $membership;
     }
 
     public function condominium(): BelongsTo

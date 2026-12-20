@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Enums\MembershipRelationship;
 use App\Http\Enums\EnumRoleUser;
 use App\Http\Services\ResidentService;
+use App\Tenancy\TenantContext;
 use App\Traits\HasCondominiumContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -48,7 +49,7 @@ class StoreResidentRequest extends FormRequest
     protected function unitOfCondominium(): \Illuminate\Validation\Rules\Exists
     {
         return Rule::exists('units', 'id')
-            ->where('condominium_id', $this->current_membership?->condominium_id)
+            ->where('condominium_id', app(TenantContext::class)->condominiumId())
             ->whereNull('deleted_at');
     }
 }

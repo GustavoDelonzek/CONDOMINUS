@@ -13,7 +13,9 @@
         "tymon/jwt-auth": "^2.2"
     },
     "require-dev": {
+        "dedoc/scramble": "^0.13.55",
         "fakerphp/faker": "^1.23",
+        "larastan/larastan": "^3.0",
         "laravel/pail": "^1.2.2",
         "laravel/pint": "^1.24",
         "laravel/sail": "^1.41",
@@ -51,6 +53,19 @@
         "test": [
             "@php artisan config:clear --ansi",
             "@php artisan test"
+        ],
+        "analyse": [
+            "phpstan analyse --memory-limit=1G"
+        ],
+        "test:coverage": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan config:clear --ansi @no_additional_args",
+            "@php -d extension=pcov -d pcov.enabled=1 -d pcov.directory=app vendor/bin/pest --coverage @additional_args"
+        ],
+        "test:mutate": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php artisan config:clear --ansi @no_additional_args",
+            "@php -d extension=pcov -d pcov.enabled=1 -d pcov.directory=app vendor/bin/pest --mutate --no-cache --min=70 --path=app/Services/Reservations/ReservationBookingService.php,app/Services/Reservations/BookingRules.php,app/Bot/BotEngine.php,app/Bot/Transition.php,app/Enums/OccurrenceStatus.php,app/Http/Services/OccurrenceService.php @additional_args"
         ],
         "post-autoload-dump": [
             "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",

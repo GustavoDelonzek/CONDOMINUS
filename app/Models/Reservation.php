@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ReservationStatus;
+use App\Models\Concerns\BelongsToCondominium;
 use App\Models\Concerns\HasProtocolNumber;
 use App\Support\ProtocolNumber;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -15,7 +16,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Reservation extends Model
 {
-    use HasFactory, HasProtocolNumber, HasUuids, SoftDeletes;
+    use BelongsToCondominium, HasFactory, HasProtocolNumber, HasUuids, SoftDeletes;
 
     protected $table = 'reservations';
 

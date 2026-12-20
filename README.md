@@ -151,6 +151,21 @@ Para as sessões com usuários há um condomínio de demonstração separado
 (`php artisan db:seed --class=DemoSeeder`); o roteiro completo do ambiente de
 teste está em [`TESTE-USUARIOS.md`](TESTE-USUARIOS.md).
 
+### Documentação da API (OpenAPI)
+
+Gerada pelo [Scramble](https://scramble.dedoc.co) a partir das rotas,
+FormRequests e Resources (dependência de desenvolvimento). Só abre com
+`APP_ENV=local` ou `APP_ENV=demo`; nos outros ambientes responde 403.
+
+- `/docs/api`: interface navegável (o "Try it" aceita o token JWT e o header `X-Condo-Id`).
+- `/docs/api.json`: o documento OpenAPI 3.1.
+
+Para exportar o JSON (anexo do TCC; a pasta `docs/` não é versionada):
+
+```bash
+docker compose exec -T app php artisan scramble:export   # grava docs/api.json
+```
+
 ## Testes
 
 Os testes de Feature rodam contra PostgreSQL (banco `condominus_test`, forçado
@@ -172,6 +187,24 @@ A CI (`.github/workflows/ci.yml`) roda a mesma suíte com Postgres e Redis. O
 Pint só verifica os arquivos alterados, porque parte do código é anterior a ele
 e ainda não está toda formatada (rodar `pint` na árvore inteira reformataria
 arquivos sem relação com a mudança).
+
+Cobertura e mutation testing (métricas da monografia, fora da CI):
+
+```bash
+docker compose exec -T app composer test:coverage
+docker compose exec -T app composer test:mutate
+```
+
+Os dois scripts exigem o PCOV, que não está no `Dockerfile`. Instale só no
+container de dev (some quando o container for recriado):
+
+```bash
+docker compose exec -T -u root app sh -c 'apt-get update && apt-get install -y $PHPIZE_DEPS && pecl install pcov'
+```
+
+O `--min=70` do `test:mutate` vale para o score agregado das classes do
+`--path`, não por classe: uma classe isolada pode ficar abaixo de 70% sem o
+script falhar. Confira o score por classe na saída.
 
 ## Backup do banco
 

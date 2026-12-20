@@ -12,7 +12,6 @@ use App\Http\Services\OccurrenceService;
 use App\Models\Occurrence;
 use App\Models\OccurrenceMedia;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -44,10 +43,10 @@ class OccurrenceController extends Controller
         );
     }
 
-    public function events(Request $request, Occurrence $occurrence): AnonymousResourceCollection
+    public function events(Occurrence $occurrence): AnonymousResourceCollection
     {
         return OccurrenceEventResource::collection(
-            $this->occurrenceService->events($occurrence, $request->input('current_membership'))
+            $this->occurrenceService->events($occurrence)
         );
     }
 
@@ -63,9 +62,9 @@ class OccurrenceController extends Controller
      * authenticated route is the only way to it; the panel fetches it as a
      * blob, since an <img> does not send the token.
      */
-    public function media(Request $request, Occurrence $occurrence, string $media): StreamedResponse
+    public function media(Occurrence $occurrence, string $media): StreamedResponse
     {
-        $media = $this->occurrenceService->media($occurrence, $media, $request->input('current_membership'));
+        $media = $this->occurrenceService->media($occurrence, $media);
         $disk = Storage::disk(OccurrenceMedia::DISK);
 
         if (! $disk->exists($media->path)) {

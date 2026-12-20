@@ -13,6 +13,9 @@ class AuthController extends Controller
         private readonly AuthService $authService
     ) {}
 
+    /**
+     * @response array{user: \App\Models\User, token: string}
+     */
     public function login(LoginUserRequest $request)
     {
         return response()->json(
@@ -21,6 +24,9 @@ class AuthController extends Controller
         );
     }
 
+    /**
+     * @response array{user: \App\Models\User, token: string}
+     */
     public function refresh()
     {
         return response()->json($this->authService->refresh(), 200);

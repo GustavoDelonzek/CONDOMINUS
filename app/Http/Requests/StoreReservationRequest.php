@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Tenancy\TenantContext;
 use App\Traits\HasCondominiumContext;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
@@ -23,7 +24,7 @@ class StoreReservationRequest extends FormRequest
 
     public function rules(): array
     {
-        $condominiumId = $this->current_membership?->condominium_id;
+        $condominiumId = app(TenantContext::class)->condominiumId();
         // Raw input in a query on a uuid column fails in Postgres: a unit_id
         // that is not a UUID gets an id that matches no membership.
         $unitId = $this->input('unit_id');

@@ -8,15 +8,14 @@ use App\Http\Requests\UpdateBlockRequest;
 use App\Http\Resources\BlockResource;
 use App\Http\Services\BlockService;
 use App\Models\Block;
+use App\Tenancy\TenantContext;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class BlockController extends Controller
 {
     public function __construct(
         private readonly BlockService $blockService
-    ) {
-
-    }
+    ) {}
 
     public function index(FilterBlockRequest $request): AnonymousResourceCollection
     {
@@ -27,6 +26,8 @@ class BlockController extends Controller
 
     public function store(StoreBlockRequest $request): BlockResource
     {
+        // Laravel answers 201 for a model created in this request.
+        /** @status 201 */
         return BlockResource::make(
             $this->blockService->createBlockInCondominium($request->validated())
         );
@@ -34,9 +35,8 @@ class BlockController extends Controller
 
     public function show(Block $block): BlockResource
     {
-        return BlockResource::make(
-            $this->blockService->showBlock($block, request()->current_membership)
-        );
+        // Another condominium's block is not found by the binding (#45).
+        return BlockResource::make($block);
     }
 
     public function update(UpdateBlockRequest $request, Block $block): BlockResource
@@ -48,6 +48,6 @@ class BlockController extends Controller
 
     public function destroy(Block $block): void
     {
-        $this->blockService->deleteBlock($block, request()->current_membership);
+        $this->blockService->deleteBlock($block, app(TenantContext::class)->membership());
     }
 }

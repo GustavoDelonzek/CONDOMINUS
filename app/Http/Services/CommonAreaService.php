@@ -47,7 +47,7 @@ class CommonAreaService
     {
         $membership = data_get($data, 'membership');
 
-        if ($membership->condominium_id !== $commonArea->condominium_id || $membership->role !== EnumRoleUser::SYNDIC->value) {
+        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
@@ -56,18 +56,9 @@ class CommonAreaService
         return $commonArea->fresh();
     }
 
-    public function show(CommonArea $commonArea, Membership $membership): CommonArea
-    {
-        if ($commonArea->condominium_id !== $membership->condominium_id) {
-            throw new AccessDeniedHttpException('Access denied for this action.');
-        }
-
-        return $commonArea;
-    }
-
     public function destroy(CommonArea $commonArea, Membership $membership): bool
     {
-        if ($commonArea->condominium_id !== $membership->condominium_id || $membership->role !== EnumRoleUser::SYNDIC->value) {
+        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
@@ -82,12 +73,6 @@ class CommonAreaService
      */
     public function availability(CommonArea $commonArea, array $filters): array
     {
-        $membership = data_get($filters, 'membership');
-
-        if ($commonArea->condominium_id !== $membership->condominium_id) {
-            throw new AccessDeniedHttpException('Access denied for this action.');
-        }
-
         $timezone = $this->booking->timezone($commonArea);
         $from = CarbonImmutable::createFromFormat('!Y-m-d', data_get($filters, 'from') ?? now($timezone)->format('Y-m-d'), $timezone);
         $to = ($to = data_get($filters, 'to'))

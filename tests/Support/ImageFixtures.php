@@ -27,6 +27,38 @@ final class ImageFixtures
             ."\xFF\xD9";
     }
 
+    /**
+     * 2x1 progressive JPEG (#76) whose scans carry stuffed bytes (FF 00)
+     * and a restart marker, with a Huffman table, an EXIF segment and a
+     * comment between the scans.
+     */
+    public static function progressiveJpeg(): string
+    {
+        return "\xFF\xD8"
+            .self::jpegSegment(0xE0, "JFIF\0\x01\x01\0\0\x01\0\x01\0\0")
+            // SOF2: progressive, 8 bits, height 1, width 2, one component.
+            .self::jpegSegment(0xC2, "\x08".pack('n', 1).pack('n', 2)."\x01\x01\x11\x00")
+            .self::jpegSegment(0xDA, "\x01\x01\x00\x00\x00\x00")
+            ."\x11\xFF\x00\x22\xFF\xD0\x33"
+            .self::jpegSegment(0xC4, "\x10".str_repeat("\x00", 16))
+            .self::jpegSegment(0xE1, "Exif\0\0MM\0*".self::GPS)
+            .self::jpegSegment(0xFE, 'Comentario '.self::GPS)
+            .self::jpegSegment(0xDA, "\x01\x01\x00\x01\x3F\x00")
+            ."\x44\x55"
+            ."\xFF\xD9";
+    }
+
+    /**
+     * A "motion photo" (#76): the JPEG followed by a second image with its
+     * own EXIF (as in MPF) and by the video, all after the first EOI.
+     */
+    public static function motionPhoto(): string
+    {
+        return self::jpeg()
+            ."\xFF\xD8".self::jpegSegment(0xE1, "Exif\0\0MM\0*".self::GPS)."\xFF\xD9"
+            ."\0\0\0\x18ftypmp42".'video '.self::GPS;
+    }
+
     /** 2x1 PNG (drawn by GD) with eXIf, tEXt and tIME chunks before the pixels. */
     public static function png(): string
     {

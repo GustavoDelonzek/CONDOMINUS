@@ -7,6 +7,7 @@ use App\Bot\Handlers\MenuHandler;
 use App\Bot\Handlers\MyRequestsHandler;
 use App\Bot\Handlers\OccurrenceHandler;
 use App\Bot\Handlers\OnboardingHandler;
+use App\Bot\Handlers\RatingHandler;
 use App\Bot\Handlers\ReservationHandler;
 use App\Bot\Handlers\StateHandler;
 use App\Bot\Handlers\SyndicMessageHandler;
@@ -63,9 +64,21 @@ class BotEngine
                 }
             }
 
-            $transition = $this->command($conversation, $input, $context)
-                ?? $this->media($conversation, $input)
-                ?? $this->handlerFor($conversation->state)->handle($conversation, $input, $context);
+            // A question the bot asked on its own (#29) reads every message
+            // first: what is not an answer is let go of, commands included.
+            $transition = $conversation->state->letsGoOfOtherMessages()
+                ? $this->handlerFor($conversation->state)->handle($conversation, $input, $context)
+                : ($this->command($conversation, $input, $context)
+                    ?? $this->media($conversation, $input)
+                    ?? $this->handlerFor($conversation->state)->handle($conversation, $input, $context));
+
+            // Not an answer: on as if the question had not been asked.
+            if ($transition->letGo) {
+                $conversation->dismiss();
+
+                return $this->greeting($this->start($memberships, $phone), $input);
+            }
+
             $this->apply($conversation, $transition);
 
             return $transition->messages;
@@ -175,9 +188,11 @@ class BotEngine
 
         $command = $input->normalized();
 
-        // No task yet and no menu before these steps: ask again, not an error.
+        // No task yet and no menu before these steps: ask again, not an
+        // error. A greeting (a second "oi") is no answer either (#86).
         if (in_array($conversation->state, self::BEFORE_MENU, true)
-            && in_array($command, [...self::MENU_COMMANDS, ...self::BACK_COMMANDS, ...self::HANDOFF_COMMANDS], true)) {
+            && (in_array($command, [...self::MENU_COMMANDS, ...self::BACK_COMMANDS, ...self::HANDOFF_COMMANDS], true)
+                || $input->isGreeting())) {
             return $this->handlerFor($conversation->state)->back($conversation, $context);
         }
 
@@ -302,6 +317,7 @@ class BotEngine
                 'phone' => $conversation->phone,
                 'state' => $transition->continueIn,
                 'flow' => $transition->continueFlow,
+                'data' => $transition->continueData ?? [],
             ]);
         }
     }
@@ -318,6 +334,8 @@ class BotEngine
             BotState::PROTOCOL_QUERY => MyRequestsHandler::class,
             BotState::SYNDIC_MESSAGE, BotState::SYNDIC_CONFIRM => SyndicMessageHandler::class,
             BotState::ANYTHING_ELSE => AnythingElseHandler::class,
+            BotState::RATING_RESOLVED, BotState::RATING_SCORE, BotState::RATING_COMMENT,
+            BotState::RATING_REOPEN_REASON => RatingHandler::class,
         });
     }
 }

@@ -18,4 +18,10 @@ enum BotFlow: string
      * occurrence. The value predates it, when the option was a live handoff.
      */
     case HANDOFF = 'handoff';
+    /**
+     * Rating of the service after an occurrence is resolved (#29): the
+     * resident answered the bot's question. Started by the bot, not from
+     * the menu: kept apart from the tasks of the evaluation.
+     */
+    case RATING = 'rating';
 }

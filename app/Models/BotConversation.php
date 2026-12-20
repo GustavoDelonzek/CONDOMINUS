@@ -187,6 +187,23 @@ class BotConversation extends Model
             ->delete() === 1;
     }
 
+    /**
+     * Let go of a conversation the resident did not go on with (#29): one
+     * that never got a message and has no task is deleted, like an idle
+     * one in expire(); any other ends as cancelled.
+     */
+    public function dismiss(): void
+    {
+        if ($this->flow === null && $this->message_count === 0) {
+            static::query()->whereKey($this->getKey())->whereNull('ended_at')->delete();
+            $this->exists = false;
+
+            return;
+        }
+
+        $this->close(ConversationOutcome::CANCELLED);
+    }
+
     public function condominium(): BelongsTo
     {
         return $this->belongsTo(Condominium::class);

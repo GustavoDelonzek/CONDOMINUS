@@ -3,6 +3,8 @@
 namespace App\Services\Reservations;
 
 use App\Enums\ReservationStatus;
+use App\Exceptions\ApiErrorCode;
+use App\Exceptions\CodedUnprocessableEntityHttpException;
 use App\Models\CommonArea;
 use App\Models\Reservation;
 use App\Models\User;
@@ -37,7 +39,7 @@ class ReservationLifecycleService
         $reason = ($reason = trim((string) $reason)) === '' ? null : $reason;
 
         if ($next === ReservationStatus::DENIED && $reason === null) {
-            throw new UnprocessableEntityHttpException('A reason is required to deny a reservation.');
+            throw new CodedUnprocessableEntityHttpException(ApiErrorCode::DENIAL_REASON_REQUIRED, 'A reason is required to deny a reservation.');
         }
 
         return DB::transaction(function () use ($reservation, $next, $actor, $reason) {
@@ -45,7 +47,8 @@ class ReservationLifecycleService
             $current = $locked->statusEnum();
 
             if (! $current->canTransitionTo($next)) {
-                throw new UnprocessableEntityHttpException(
+                throw new CodedUnprocessableEntityHttpException(
+                    ApiErrorCode::INVALID_STATUS_TRANSITION,
                     "Invalid status transition from \"{$current->value}\" to \"{$next->value}\"."
                 );
             }

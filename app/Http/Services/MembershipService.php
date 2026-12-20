@@ -17,14 +17,11 @@ class MembershipService
     /**
      * A syndic changes only their own link; a super admin, who registers
      * syndics (CreateUserRequest), may change any. Only active syndic links
-     * of the session's condominium have the setting.
+     * have the setting; the route binding finds only links of the session's
+     * condominium (#45).
      */
-    public function update(Membership $target, Membership $current, User $user, array $data): Membership
+    public function update(Membership $target, User $user, array $data): Membership
     {
-        if ($target->condominium_id !== $current->condominium_id) {
-            throw new AccessDeniedHttpException('Access denied for this action.');
-        }
-
         if ($target->role !== EnumRoleUser::SYNDIC->value || ! $target->is_active) {
             throw new NotFoundHttpException('Membership not found.');
         }

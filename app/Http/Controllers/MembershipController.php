@@ -22,7 +22,6 @@ class MembershipController extends Controller
 
         return MembershipResource::make($this->membershipService->update(
             $membership,
-            $validated['membership'],
             $request->user(),
             $validated,
         ));

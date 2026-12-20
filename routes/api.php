@@ -7,6 +7,7 @@ use App\Http\Controllers\CondominiumController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MembershipController;
 use App\Http\Controllers\OccurrenceController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\ResidentController;
 use App\Http\Controllers\UnitController;
@@ -55,6 +56,8 @@ Route::prefix('v1')->middleware([
         ])->group(function () {
             // Home of the panel: pending block, KPIs and WhatsApp state (#32).
             Route::get('dashboard/summary', [DashboardController::class, 'summary']);
+            // Report of a period: per category and status, medians, rating (#32).
+            Route::get('reports/occurrences', [ReportController::class, 'occurrences']);
 
             // The syndic's own settings, e.g. the warning of new occurrences (#73).
             Route::patch('memberships/{membership}', [MembershipController::class, 'update']);

@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   tests:
-    name: Pint + tests (PHP 8.4, Postgres 15, Redis)
+    name: Pint + Larastan + tests (PHP 8.4, Postgres 15, Redis)
     runs-on: ubuntu-latest
 
     services:
@@ -92,6 +92,11 @@ jobs:
             BASE="$(git rev-list --max-parents=0 HEAD | tail -n1)"
           fi
           ./vendor/bin/pint --test --diff="$BASE"
+
+      # Level 5 on app/. Legacy errors live in phpstan-baseline.neon; new code
+      # must pass clean. Fixing a baselined error? Regenerate the baseline.
+      - name: Larastan
+        run: ./vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=github
 
       - name: Tests
         run: php artisan test

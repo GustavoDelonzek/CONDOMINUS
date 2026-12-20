@@ -2,6 +2,7 @@
 
 use App\Bot\BotState;
 use App\Bot\ConversationOutcome;
+use App\Bot\Input;
 use App\Jobs\SendWhatsAppMessages;
 use App\Models\Block;
 use App\Models\BotConversation;
@@ -88,6 +89,77 @@ it('asks again when a photo comes instead of the answer', function () {
 
     expect($this->whatsapp->lastText())->toContain('Você é da unidade *Bloco A - 304*?');
 });
+
+it('asks again on a second greeting, without counting it as invalid (#86)', function () {
+    $replies = onbDoraSays('oi', 'Oi', 'Olá, bom dia!', 'oi tudo bem?');
+
+    expect($replies)->toHaveCount(4)
+        ->and(array_slice($replies, 1))->each->toBe($replies[0])
+        ->and(implode("\n", $replies))->not->toContain('Não entendi')
+        ->and(BotConversation::open()->sole())
+        ->state->toBe(BotState::UNIT_CONFIRM)
+        ->invalid_input_count->toBe(0)
+        ->and($this->membership->fresh()->unit_confirmed_at)->toBeNull();
+
+    // The question still takes its answer.
+    expect(onbDoraSays('sim')[0])->toBe('Obrigado, Dora! Cadastro confirmado.');
+});
+
+it('still counts a real wrong answer to the unit question (#86)', function () {
+    $replies = onbDoraSays('oi', 'talvez', '3');
+
+    expect($replies[1])->toBe('Não entendi. Responda *1* para Sim ou *2* para Não.')
+        ->and($replies[3])->toBe('Não entendi. Responda *1* para Sim ou *2* para Não.')
+        ->and(BotConversation::open()->sole()->invalid_input_count)->toBe(2);
+});
+
+it('shows the notice again on a greeting, without counting it as invalid (#86)', function () {
+    onbDoraSays('oi', '1');
+
+    $replies = onbDoraSays('boa tarde');
+    expect($replies)->toHaveCount(1)
+        ->and($replies[0])->toContain('Aviso de privacidade')
+        ->and(BotConversation::open()->sole())
+        ->state->toBe(BotState::PRIVACY_NOTICE)
+        ->invalid_input_count->toBe(0);
+
+    onbDoraSays('quero reservar');
+    expect(BotConversation::open()->sole()->invalid_input_count)->toBe(1);
+});
+
+it('asks for the unit again on a greeting, without counting it as invalid (#86)', function () {
+    $this->membership->update(['unit_confirmed_at' => now(), 'privacy_notice_ack_at' => now(), 'privacy_notice_version' => 'v1']);
+    $other = Unit::factory()->create(['condominium_id' => $this->condo->id, 'block_id' => $this->block->id, 'number' => '305']);
+    Membership::factory()->resident()->create([
+        'user_id' => $this->dora->id,
+        'condominium_id' => $this->condo->id,
+        'unit_id' => $other->id,
+    ]);
+
+    $replies = onbDoraSays('oi', 'oii');
+    expect($replies[1])->toBe($replies[0])
+        ->toContain('Sobre qual delas é o atendimento?')
+        ->and(BotConversation::open()->sole())
+        ->state->toBe(BotState::UNIT_CHOICE)
+        ->invalid_input_count->toBe(0);
+});
+
+it('tells a greeting from an answer', function (string $text, bool $greeting) {
+    expect((new Input($text))->isGreeting())->toBe($greeting);
+})->with([
+    ['oi', true],
+    ['Oiii!', true],
+    ['Olá, bom dia', true],
+    ['oi tudo bem?', true],
+    ['Boa noite pessoal', true],
+    ['e aí', true],
+    ['sim', false],
+    ['1', false],
+    ['ok', false],
+    ['tudo bem', false],
+    ['oi quero reservar', false],
+    ['', false],
+]);
 
 it('greets by name only after "sim", then shows the privacy notice', function () {
     $replies = onbDoraSays('oi', 'sim');

@@ -22,6 +22,42 @@ it('removes EXIF, XMP and comments from a JPEG and keeps the image', function ()
         ->and(array_slice(getimagesizefromstring($clean), 0, 2))->toBe([2, 1]);
 });
 
+it('removes EXIF and comments between the scans of a progressive JPEG', function () {
+    $original = ImageFixtures::progressiveJpeg();
+    $clean = ImageMetadata::strip($original, 'image/jpeg');
+
+    expect($original)->toContain(ImageFixtures::GPS)
+        ->and($clean)->not->toContain(ImageFixtures::GPS)
+        ->not->toContain('Exif')
+        ->toContain("\x11\xFF\x00\x22\xFF\xD0\x33")
+        ->toContain("\xFF\xC4")
+        ->toEndWith("\xFF\xDA\x00\x08\x01\x01\x00\x01\x3F\x00\x44\x55\xFF\xD9")
+        ->and(array_slice(getimagesizefromstring($clean), 0, 2))->toBe([2, 1]);
+});
+
+it('drops everything after the end of a motion photo JPEG', function () {
+    $clean = ImageMetadata::strip(ImageFixtures::motionPhoto(), 'image/jpeg');
+
+    expect($clean)->toBe(ImageMetadata::strip(ImageFixtures::jpeg(), 'image/jpeg'))
+        ->not->toContain(ImageFixtures::GPS)
+        ->not->toContain('ftyp');
+});
+
+it('closes a JPEG whose image data runs to the end without EOI', function () {
+    $clean = ImageMetadata::strip(substr(ImageFixtures::jpeg(), 0, -2), 'image/jpeg');
+
+    expect($clean)->toEndWith("\x12\x34\x56\xFF\xD9")
+        ->and(array_slice(getimagesizefromstring($clean), 0, 2))->toBe([2, 1]);
+});
+
+it('closes a JPEG whose image data ends in a lone FF', function () {
+    $clean = ImageMetadata::strip(substr(ImageFixtures::jpeg(), 0, -1), 'image/jpeg');
+
+    expect($clean)->toEndWith("\x12\x34\x56\xFF\xFF\xD9")
+        ->not->toContain(ImageFixtures::GPS)
+        ->and(array_slice(getimagesizefromstring($clean), 0, 2))->toBe([2, 1]);
+});
+
 it('removes eXIf, tEXt and tIME from a PNG and keeps the image', function () {
     $clean = ImageMetadata::strip(ImageFixtures::png(), 'image/png');
 

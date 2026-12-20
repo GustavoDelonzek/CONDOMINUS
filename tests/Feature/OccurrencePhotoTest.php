@@ -1,6 +1,7 @@
 <?php
 
 use App\Bot\BotState;
+use App\Enums\OccurrenceActor;
 use App\Enums\OccurrenceEventType;
 use App\Http\Services\OccurrenceService;
 use App\Jobs\StoreOccurrenceMedia;
@@ -274,6 +275,104 @@ describe('storing job', function () {
     });
 });
 
+function failureNotes()
+{
+    return test()->occurrence->events()->where('type', OccurrenceEventType::INTERNAL_NOTE)->get();
+}
+
+describe('photo not stored (#69)', function () {
+    beforeEach(function () {
+        $this->occurrence = Occurrence::factory()->create([
+            'condominium_id' => $this->condo->id,
+            'user_id' => $this->fabio->id,
+        ]);
+    });
+
+    it('leaves an internal system note with the reason when the file is dropped', function (Closure $arrange, string $failure, string $reason) {
+        $arrange();
+
+        runStore();
+
+        $note = failureNotes()->sole();
+        expect(OccurrenceMedia::count())->toBe(0)
+            ->and($note->actor_type)->toBe(OccurrenceActor::SYSTEM)
+            ->and($note->actor_user_id)->toBeNull()
+            ->and($note->body)->toBe("Foto enviada pelo morador não pôde ser salva: {$reason}.")
+            ->and($note->payload)->toBe(['media_failure' => $failure, 'provider_message_id' => 'MSG-1']);
+    })->with([
+        'not an image' => [fn () => test()->whatsapp->withMedia('MSG-1', '%PDF-1.4 fake document', 'image/jpeg'), 'not_accepted', 'formato não aceito (só JPEG, PNG ou WebP)'],
+        'too large' => [fn () => test()->whatsapp->withMedia('MSG-1', ImageFixtures::jpeg().str_repeat("\0", StoreOccurrenceMedia::MAX_BYTES)), 'too_large', 'arquivo vazio ou maior que 5 MB'],
+        'empty' => [fn () => test()->whatsapp->withMedia('MSG-1', ''), 'too_large', 'arquivo vazio ou maior que 5 MB'],
+        'no instance' => [fn () => WhatsappInstance::query()->delete(), 'no_instance', 'o condomínio está sem WhatsApp conectado'],
+        'corrupt image' => [fn () => test()->whatsapp->withMedia('MSG-1', "\xFF\xD8\xFF\xE0corrupt body"), 'unreadable', 'a imagem não pôde ser lida'],
+    ]);
+
+    it('leaves the note once when the job runs again after a drop', function () {
+        $this->whatsapp->withMedia('MSG-1', '%PDF-1.4 fake document');
+
+        runStore();
+        runStore();
+        (new StoreOccurrenceMedia($this->occurrence->id, 'MSG-1'))->failed(null);
+
+        expect(failureNotes())->toHaveCount(1);
+    });
+
+    it('notes each dropped photo of the occurrence', function () {
+        $this->whatsapp->withMedia('MSG-1', '%PDF-1.4 fake document')->withMedia('MSG-2', '%PDF-1.4 fake document');
+
+        runStore('MSG-1');
+        runStore('MSG-2');
+
+        expect(failureNotes()->pluck('payload.provider_message_id')->all())->toEqualCanonicalizing(['MSG-1', 'MSG-2']);
+    });
+
+    it('leaves the note once the retries are over', function () {
+        Log::spy();
+
+        (new StoreOccurrenceMedia($this->occurrence->id, 'MSG-1'))->failed(new RuntimeException('Download failed: secret detail'));
+
+        $note = failureNotes()->sole();
+        expect($note->actor_type)->toBe(OccurrenceActor::SYSTEM)
+            ->and($note->body)->toBe('Foto enviada pelo morador não pôde ser salva: não foi possível baixar ou salvar o arquivo.')
+            ->and($note->payload)->toBe(['media_failure' => 'download_failed', 'provider_message_id' => 'MSG-1'])
+            ->and($note->body)->not->toContain('secret');
+        Log::shouldHaveReceived('error')->withArgs(fn ($message) => $message === 'Occurrence photo not stored after retries')->once();
+    });
+
+    it('leaves no note when the photo is stored, nor after retries of a stored photo', function () {
+        $this->whatsapp->withMedia('MSG-1', ImageFixtures::jpeg());
+
+        runStore();
+        (new StoreOccurrenceMedia($this->occurrence->id, 'MSG-1'))->failed(null);
+
+        expect(OccurrenceMedia::count())->toBe(1)->and(failureNotes())->toHaveCount(0);
+    });
+
+    it('does not fail when the occurrence is gone', function () {
+        $id = $this->occurrence->id;
+        $this->occurrence->delete();
+
+        (new StoreOccurrenceMedia($id, 'MSG-1'))->failed(null);
+
+        expect(OccurrenceEvent::where('type', OccurrenceEventType::INTERNAL_NOTE)->count())->toBe(0);
+    });
+
+    it('shows the note to the syndic as internal, never to the resident', function () {
+        $this->whatsapp->withMedia('MSG-1', '%PDF-1.4 fake document');
+        runStore();
+
+        actingAsSyndic($this->condo)->getJson("/api/v1/occurrences/{$this->occurrence->id}/events")
+            ->assertOk()
+            ->assertJsonFragment([
+                'type' => 'internal_note',
+                'visibility' => 'internal',
+                'actor_type' => 'system',
+                'body' => 'Foto enviada pelo morador não pôde ser salva: formato não aceito (só JPEG, PNG ou WebP).',
+            ]);
+        expect(OccurrenceEventType::INTERNAL_NOTE->isVisibleToResident())->toBeFalse();
+    });
+});
+
 describe('panel', function () {
     beforeEach(function () {
         $this->occurrence = Occurrence::factory()->create([
@@ -320,7 +419,7 @@ describe('panel', function () {
     it('refuses the syndic of another condominium', function () {
         $otherCondo = Condominium::factory()->create();
 
-        actingAsSyndic($otherCondo)->get($this->mediaUri)->assertForbidden();
+        actingAsSyndic($otherCondo)->get($this->mediaUri)->assertNotFound(); // #45
         actingAsJwt(User::factory()->create(), ['X-Condo-Id' => $this->condo->id])->get($this->mediaUri)->assertForbidden();
     });
 

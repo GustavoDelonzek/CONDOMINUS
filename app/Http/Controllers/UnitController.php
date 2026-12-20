@@ -8,6 +8,7 @@ use App\Http\Requests\UpdateUnitRequest;
 use App\Http\Resources\UnitResource;
 use App\Http\Services\UnitService;
 use App\Models\Unit;
+use App\Tenancy\TenantContext;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -15,8 +16,7 @@ class UnitController extends Controller
 {
     public function __construct(
         private readonly UnitService $unitService
-    ) {
-    }
+    ) {}
 
     public function index(FilterUnitRequest $request): AnonymousResourceCollection
     {
@@ -27,6 +27,8 @@ class UnitController extends Controller
 
     public function store(StoreUnitRequest $request): UnitResource
     {
+        // Laravel answers 201 for a model created in this request.
+        /** @status 201 */
         return UnitResource::make(
             $this->unitService->createUnit($request->validated())
         );
@@ -34,9 +36,8 @@ class UnitController extends Controller
 
     public function show(Unit $unit): UnitResource
     {
-        return UnitResource::make(
-            $this->unitService->showUnit($unit, request()->current_membership)
-        );
+        // Another condominium's unit is not found by the binding (#45).
+        return UnitResource::make($unit);
     }
 
     public function update(UpdateUnitRequest $request, Unit $unit): UnitResource
@@ -48,6 +49,6 @@ class UnitController extends Controller
 
     public function destroy(Unit $unit): void
     {
-        $this->unitService->deleteUnit($unit, request()->current_membership);
+        $this->unitService->deleteUnit($unit, app(TenantContext::class)->membership());
     }
 }

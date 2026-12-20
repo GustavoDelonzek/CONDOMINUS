@@ -7,6 +7,9 @@ use App\Database\PostgresConnection;
 use App\Enums\WhatsAppProvider;
 use App\Services\WhatsApp\EvolutionApiProvider;
 use App\Services\WhatsApp\FakeWhatsAppProvider;
+use App\Support\ApiDocumentation;
+use App\Tenancy\TenantContext;
+use Dedoc\Scramble\Scramble;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Connection;
 use Illuminate\Http\Request;
@@ -23,6 +26,9 @@ class AppServiceProvider extends ServiceProvider
     {
         // Keep the UTC offset when writing dates to timestamptz columns (#37).
         Connection::resolverFor('pgsql', fn ($pdo, $database, $prefix, $config) => new PostgresConnection($pdo, $database, $prefix, $config));
+
+        // The condominium of the panel request (#45); a queued job starts clean.
+        $this->app->scoped(TenantContext::class);
 
         // Singleton so a FakeWhatsAppProvider keeps what it recorded across
         // the jobs of one request or test.
@@ -43,6 +49,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureRateLimiting();
+
+        // OpenAPI docs (#26): Scramble is a dev dependency.
+        if (class_exists(Scramble::class)) {
+            ApiDocumentation::register();
+        }
     }
 
     /**

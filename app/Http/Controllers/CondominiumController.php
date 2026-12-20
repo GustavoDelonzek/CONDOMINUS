@@ -13,7 +13,6 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class CondominiumController extends Controller
 {
-
     public function __construct(
         private readonly CondominiumService $condominiumService
     ) {}
@@ -30,6 +29,8 @@ class CondominiumController extends Controller
 
     public function store(StoreCondominiumRequest $request): CondominiumResource
     {
+        // Laravel answers 201 for a model created in this request.
+        /** @status 201 */
         return CondominiumResource::make(
             $this->condominiumService->store($request->validated(), $request->user())
         );

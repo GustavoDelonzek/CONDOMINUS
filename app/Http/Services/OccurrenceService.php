@@ -8,6 +8,8 @@ use App\Enums\OccurrenceCategory;
 use App\Enums\OccurrenceCloseReason;
 use App\Enums\OccurrenceEventType;
 use App\Enums\OccurrenceStatus;
+use App\Exceptions\ApiErrorCode;
+use App\Exceptions\CodedUnprocessableEntityHttpException;
 use App\Http\Enums\EnumRoleUser;
 use App\Jobs\SendOccurrenceNotification;
 use App\Jobs\SendWhatsAppMessages;
@@ -18,6 +20,7 @@ use App\Models\OccurrenceEvent;
 use App\Models\OccurrenceMedia;
 use App\Models\User;
 use App\Models\WhatsappInstance;
+use App\Services\Occurrences\OccurrenceRating;
 use App\Services\WhatsApp\OutgoingMessage;
 use App\Support\ListingFilters;
 use App\Support\ProtocolNumber;
@@ -36,6 +39,8 @@ class OccurrenceService
 {
     /** Characters of the description repeated in the message to the syndic. */
     private const SYNDIC_EXCERPT = 200;
+
+    public function __construct(private readonly OccurrenceRating $rating) {}
 
     public function getAllOccurrences(array $filters): LengthAwarePaginator
     {
@@ -112,7 +117,7 @@ class OccurrenceService
     public function updateStatus(Occurrence $occurrence, array $data): Occurrence
     {
         $membership = data_get($data, 'membership');
-        $this->authorizeManage($occurrence, $membership);
+        $this->authorizeManage($membership);
 
         $actor = $membership->user_id ? User::find($membership->user_id) : null;
         $nextStatus = OccurrenceStatus::from(data_get($data, 'status'));
@@ -166,12 +171,13 @@ class OccurrenceService
      *
      * @throws ValidationException a direct close without its reason
      */
-    public function transition(Occurrence $occurrence, OccurrenceStatus $next, ?User $actor = null, ?OccurrenceCloseReason $reason = null, ?string $note = null): OccurrenceEvent
+    public function transition(Occurrence $occurrence, OccurrenceStatus $next, ?User $actor = null, ?OccurrenceCloseReason $reason = null, ?string $note = null, ?OccurrenceActor $actorType = null): OccurrenceEvent
     {
         $current = $occurrence->statusEnum();
 
         if (! $current->canTransitionTo($next)) {
-            throw new UnprocessableEntityHttpException(
+            throw new CodedUnprocessableEntityHttpException(
+                ApiErrorCode::INVALID_STATUS_TRANSITION,
                 "Invalid status transition from \"{$current->value}\" to \"{$next->value}\"."
             );
         }
@@ -207,17 +213,15 @@ class OccurrenceService
             'to' => $next->value,
             'reopened' => $current === OccurrenceStatus::RESOLVED && $next === OccurrenceStatus::IN_PROGRESS,
             ...$closing,
-        ]);
+        ], actorType: $actorType);
     }
 
     /**
      * Timeline of the occurrence, oldest first, internal notes included:
      * only management reaches the panel (#9).
      */
-    public function events(Occurrence $occurrence, Membership $membership): Collection
+    public function events(Occurrence $occurrence): Collection
     {
-        $this->assertSameCondominium($occurrence, $membership);
-
         return $occurrence->events()->with('actor')->get();
     }
 
@@ -227,7 +231,7 @@ class OccurrenceService
     public function addEvent(Occurrence $occurrence, array $data): OccurrenceEvent
     {
         $membership = data_get($data, 'membership');
-        $this->authorizeManage($occurrence, $membership);
+        $this->authorizeManage($membership);
 
         $actor = $membership->user_id ? User::find($membership->user_id) : null;
         $type = OccurrenceEventType::from($data['type']);
@@ -266,7 +270,7 @@ class OccurrenceService
             $this->lock($occurrence);
 
             if ($occurrence->statusEnum() === OccurrenceStatus::CLOSED) {
-                throw new UnprocessableEntityHttpException('The occurrence is closed and no longer accepts information.');
+                throw new CodedUnprocessableEntityHttpException(ApiErrorCode::OCCURRENCE_CLOSED, 'The occurrence is closed and no longer accepts information.');
             }
 
             return $occurrence->events()->create([
@@ -276,6 +280,29 @@ class OccurrenceService
                 'actor_user_id' => $occurrence->user_id,
                 'body' => trim($body),
             ]);
+        });
+    }
+
+    /**
+     * The resident answered "não" to "Seu problema foi resolvido?" (#29):
+     * a resolved occurrence goes back to in_progress, credited to the
+     * resident, and the answer is kept. Returns the status_changed event,
+     * or null when it was no longer resolved (the syndic moved it in the
+     * meantime): only the answer is kept then.
+     */
+    public function reopenByResident(Occurrence $occurrence): ?OccurrenceEvent
+    {
+        return DB::transaction(function () use ($occurrence) {
+            $this->lock($occurrence);
+            $occurrence->forceFill(['resolution_confirmed' => false])->save();
+
+            if ($occurrence->statusEnum() !== OccurrenceStatus::RESOLVED) {
+                return null;
+            }
+
+            $resident = User::find($occurrence->user_id);
+
+            return $this->transition($occurrence, OccurrenceStatus::IN_PROGRESS, $resident, actorType: OccurrenceActor::RESIDENT);
         });
     }
 
@@ -317,13 +344,22 @@ class OccurrenceService
     }
 
     /**
-     * A file of the occurrence, for the panel: same condominium, and looked
-     * up among this occurrence's files only (404 for any other id).
+     * A note the system writes in the timeline for the management (#69):
+     * an internal_note with no user, never shown to the resident. The
+     * payload says what it is about, for whoever reads the data later.
      */
-    public function media(Occurrence $occurrence, string $mediaId, ?Membership $membership): OccurrenceMedia
+    public function addSystemNote(Occurrence $occurrence, string $body, array $payload = []): OccurrenceEvent
     {
-        $this->assertSameCondominium($occurrence, $membership);
+        return $this->record($occurrence, OccurrenceEventType::INTERNAL_NOTE, null, $body, $payload, OccurrenceActor::SYSTEM);
+    }
 
+    /**
+     * A file of the occurrence, for the panel: looked up among this
+     * occurrence's files only (404 for any other id). The occurrence is of
+     * the panel's condominium (route binding, #45).
+     */
+    public function media(Occurrence $occurrence, string $mediaId): OccurrenceMedia
+    {
         $media = Str::isUuid($mediaId) ? $occurrence->occurrenceMedias()->find($mediaId) : null;
 
         return $media ?? throw new NotFoundHttpException('Media not found.');
@@ -354,16 +390,16 @@ class OccurrenceService
     private function assertAcceptsReplies(bool $closed): void
     {
         if ($closed) {
-            throw new UnprocessableEntityHttpException('The occurrence is closed and no longer accepts public replies.');
+            throw new CodedUnprocessableEntityHttpException(ApiErrorCode::OCCURRENCE_CLOSED, 'The occurrence is closed and no longer accepts public replies.');
         }
     }
 
-    private function record(Occurrence $occurrence, OccurrenceEventType $type, ?User $actor, ?string $body = null, array $payload = []): OccurrenceEvent
+    private function record(Occurrence $occurrence, OccurrenceEventType $type, ?User $actor, ?string $body = null, array $payload = [], ?OccurrenceActor $actorType = null): OccurrenceEvent
     {
         return $occurrence->events()->create([
             'condominium_id' => $occurrence->condominium_id,
             'type' => $type,
-            'actor_type' => $actor ? OccurrenceActor::SYNDIC : OccurrenceActor::SYSTEM,
+            'actor_type' => $actorType ?? ($actor ? OccurrenceActor::SYNDIC : OccurrenceActor::SYSTEM),
             'actor_user_id' => $actor?->id,
             'body' => $body,
             // Left out when empty: [] would be stored as a JSON array.
@@ -380,22 +416,14 @@ class OccurrenceService
         $occurrence->setRawAttributes($locked->getAttributes(), true);
     }
 
-    private function assertSameCondominium(Occurrence $occurrence, ?Membership $membership): void
-    {
-        if (! $membership || $membership->condominium_id !== $occurrence->condominium_id) {
-            throw new AccessDeniedHttpException('Access denied for this action.');
-        }
-    }
-
     /**
      * Writing on an occurrence is for the syndic of its condominium (super
-     * admins come in with a syndic membership from CheckMembership).
+     * admins come in with a syndic membership from CheckMembership). The
+     * occurrence is of the panel's condominium (route binding, #45).
      */
-    private function authorizeManage(Occurrence $occurrence, ?Membership $membership): void
+    private function authorizeManage(?Membership $membership): void
     {
-        $this->assertSameCondominium($occurrence, $membership);
-
-        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
+        if (! $membership || $membership->role !== EnumRoleUser::SYNDIC->value) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
     }
@@ -465,6 +493,11 @@ class OccurrenceService
         $reopened = collect($triggers)->contains(fn (OccurrenceEvent $event) => data_get($event->payload, 'reopened') === true);
         $text = self::notificationText($occurrence, $answer, $reopened);
 
+        // Just resolved: once the notice is out, a second message asks whether
+        // it was (#29), only if the bot is then waiting for the answer.
+        $resolved = collect($triggers)->contains(fn (OccurrenceEvent $event) => data_get($event->payload, 'to') === OccurrenceStatus::RESOLVED->value);
+        $asksRating = $resolved && $this->rating->canAsk($occurrence);
+
         // The JID seen on WhatsApp if known; else the number without "+".
         $to = $user->wa_jid ?? ltrim($user->phone_number, '+');
         $message = OutgoingMessage::logged($occurrence->condominium_id, $user->id, $to, $text);
@@ -483,7 +516,7 @@ class OccurrenceService
             return;
         }
 
-        SendOccurrenceNotification::dispatch($instanceName, $message, $occurrence->id, $triggerIds)
+        SendOccurrenceNotification::dispatch($instanceName, $message, $occurrence->id, $triggerIds, $asksRating)
             ->onQueue('notifications');
     }
 
@@ -578,7 +611,21 @@ class OccurrenceService
         return self::syndicText('Nova informação na ocorrência', $occurrence, $info);
     }
 
-    private static function syndicText(string $heading, Occurrence $occurrence, string $body): string
+    /**
+     * *Ocorrência reaberta pelo morador OC-42*
+     * Assunto: Vazamento
+     * Unidade: Bloco A - 101
+     * O morador respondeu que o problema não foi resolvido.
+     *
+     * Responda pelo painel.
+     */
+    public static function reopenedByResidentText(Occurrence $occurrence): string
+    {
+        return self::syndicText('Ocorrência reaberta pelo morador', $occurrence, 'O morador respondeu que o problema não foi resolvido.', quote: false);
+    }
+
+    /** $body is the resident's text, quoted; or, with $quote false, a line of the bot's. */
+    private static function syndicText(string $heading, Occurrence $occurrence, string $body, bool $quote = true): string
     {
         $unit = $occurrence->unit()->with('block')->first();
         $unitLabel = match (true) {
@@ -593,7 +640,7 @@ class OccurrenceService
             "*{$heading} {$occurrence->protocol}*",
             "Assunto: {$occurrence->category->label()}",
             "Unidade: {$unitLabel}",
-            "\"{$excerpt}\"",
+            $quote ? "\"{$excerpt}\"" : $body,
             '',
             'Responda pelo painel.',
         ]);

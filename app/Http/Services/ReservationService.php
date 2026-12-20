@@ -159,7 +159,7 @@ class ReservationService
     {
         $membership = data_get($data, 'membership');
 
-        if ($membership->condominium_id !== $reservation->condominium_id || $membership->role !== EnumRoleUser::SYNDIC->value) {
+        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
@@ -187,7 +187,7 @@ class ReservationService
     {
         $membership = data_get($data, 'membership');
 
-        if ($membership->condominium_id !== $area->condominium_id || $membership->role !== EnumRoleUser::SYNDIC->value) {
+        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 

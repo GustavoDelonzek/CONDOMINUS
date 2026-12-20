@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Exceptions\ApiErrorCode;
 use App\Models\WhatsappInstance;
 use Closure;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class VerifyWhatsAppWebhook
         $instance = WhatsappInstance::where('instance_id', (string) $request->route('instance'))->first();
 
         if (! $instance?->hasWebhookSecret($request->header(self::HEADER))) {
-            return response()->json(['message' => 'Unauthenticated.'], 401);
+            return response()->json(['message' => 'Unauthenticated.', 'code' => ApiErrorCode::UNAUTHENTICATED], 401);
         }
 
         $request->attributes->set('whatsappInstance', $instance);

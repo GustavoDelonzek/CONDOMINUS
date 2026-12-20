@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToCondominium;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Bill extends Model
 {
-    use HasUuids, SoftDeletes;
+    use BelongsToCondominium, HasUuids, SoftDeletes;
 
     protected $table = 'bills';
 
@@ -21,7 +22,7 @@ class Bill extends Model
         'due_date',
         'digitable_line',
         'pdf_url',
-        'status'
+        'status',
     ];
 
     public function condominium(): BelongsTo

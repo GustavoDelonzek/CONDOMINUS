@@ -8,6 +8,7 @@ use App\Enums\OccurrenceEventType;
 use App\Http\Services\OccurrenceService;
 use App\Models\MessageLog;
 use App\Models\Occurrence;
+use App\Services\Occurrences\OccurrenceRating;
 use App\Services\WhatsApp\OutgoingMessage;
 use Throwable;
 
@@ -20,6 +21,13 @@ use Throwable;
 class SendOccurrenceNotification extends SendWhatsAppMessages
 {
     /**
+     * The message asks "Seu problema foi resolvido?" (#29): once sent, the
+     * bot waits for the answer. Not promoted: a job queued before it
+     * existed unserializes with the default.
+     */
+    public bool $asksRating = false;
+
+    /**
      * @param  list<string>  $triggerIds  timeline events the message is about
      */
     public function __construct(
@@ -27,8 +35,10 @@ class SendOccurrenceNotification extends SendWhatsAppMessages
         OutgoingMessage $message,
         public readonly string $occurrenceId,
         public readonly array $triggerIds,
+        bool $asksRating = false,
     ) {
         parent::__construct($instance, [$message]);
+        $this->asksRating = $asksRating;
     }
 
     public function handle(WhatsAppProviderInterface $whatsapp): void
@@ -38,7 +48,26 @@ class SendOccurrenceNotification extends SendWhatsAppMessages
         // A permanent error ends handle() without sending; failed() records it.
         if ($this->log()?->status === MessageStatus::SENT) {
             $this->record(true);
+            $this->awaitRating();
         }
+    }
+
+    /**
+     * Only after the notice was sent, and only once the bot waits for the
+     * answer: the question goes in a message of its own, so a resident in
+     * the middle of a task never sees a question the bot would not take.
+     */
+    private function awaitRating(): void
+    {
+        $occurrence = $this->asksRating ? Occurrence::find($this->occurrenceId) : null;
+        $to = $this->messages[0]->to;
+
+        if (! $occurrence || ! app(OccurrenceRating::class)->open($occurrence, $to)) {
+            return;
+        }
+
+        $question = OutgoingMessage::logged($occurrence->condominium_id, $occurrence->user_id, $to, OccurrenceRating::QUESTION);
+        SendWhatsAppMessages::dispatch($this->instance, [$question])->onQueue('notifications');
     }
 
     public function failed(?Throwable $e): void

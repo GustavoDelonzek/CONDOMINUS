@@ -1,0 +1,1165 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Access to an undefined property App\\Models\\BotConversation\:\:\$data\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Support\\Collection\<int, App\\Models\\Membership\>\:\:modelKeys\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Call to function in_array\(\) with arguments string, array\{App\\Bot\\BotState\:\:MY_REQUESTS_ITEM, App\\Bot\\BotState\:\:MY_REQUESTS_CANCEL\} and true will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Call to function in_array\(\) with arguments string, array\{App\\Bot\\BotState\:\:UNIT_CONFIRM, App\\Bot\\BotState\:\:PRIVACY_NOTICE, App\\Bot\\BotState\:\:UNIT_CHOICE\} and true will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Call to function in_array\(\) with arguments string, array\{App\\Bot\\BotState\:\:UNIT_CONFIRM, App\\Bot\\BotState\:\:PRIVACY_NOTICE\} and true will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Cannot call method letsGoOfOtherMessages\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:PRIVACY_NOTICE is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:UNIT_CHOICE is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:UNIT_CONFIRM is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Parameter \#1 \$state of method App\\Bot\\BotEngine\:\:handlerFor\(\) expects App\\Bot\\BotState, string given\.$#'
+			identifier: argument.type
+			count: 3
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Property App\\Models\\BotConversation\:\:\$flow \(string\|null\) does not accept App\\Bot\\BotFlow\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Property App\\Models\\BotConversation\:\:\$state \(string\) does not accept App\\Bot\\BotState\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Result of && is always false\.$#'
+			identifier: booleanAnd.alwaysFalse
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Bot\\BotFlow\:\:HANDOFF will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Bot\\BotState\:\:OCCURRENCE_CONFIRM will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Bot\\BotState\:\:OCCURRENCE_PHOTO will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Bot/BotEngine.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\BotConversation\:\:\$data\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:visibleToResident\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Match arm comparison between ''attachment_added''\|''created''\|''internal_note''\|''notification_failed''\|''notification_sent''\|''public_reply''\|''resident_info''\|''status_changed'' and App\\Enums\\OccurrenceEventType\:\:ATTACHMENT_ADDED is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Match arm comparison between ''attachment_added''\|''created''\|''internal_note''\|''notification_failed''\|''notification_sent''\|''public_reply''\|''resident_info''\|''status_changed'' and App\\Enums\\OccurrenceEventType\:\:CREATED is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Match arm comparison between ''attachment_added''\|''created''\|''internal_note''\|''notification_failed''\|''notification_sent''\|''public_reply''\|''resident_info''\|''status_changed'' and App\\Enums\\OccurrenceEventType\:\:PUBLIC_REPLY is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Match arm comparison between ''attachment_added''\|''created''\|''internal_note''\|''notification_failed''\|''notification_sent''\|''public_reply''\|''resident_info''\|''status_changed'' and App\\Enums\\OccurrenceEventType\:\:RESIDENT_INFO is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Match arm comparison between ''attachment_added''\|''created''\|''internal_note''\|''notification_failed''\|''notification_sent''\|''public_reply''\|''resident_info''\|''status_changed'' and App\\Enums\\OccurrenceEventType\:\:STATUS_CHANGED is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:MY_REQUESTS_CANCEL is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 2
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:MY_REQUESTS_INFO is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 2
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:MY_REQUESTS_ITEM is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 2
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Offset ''reopened'' on string on left side of \?\? does not exist\.$#'
+			identifier: nullCoalesce.offset
+			count: 1
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Offset ''to'' does not exist on string\.$#'
+			identifier: offsetAccess.notFound
+			count: 1
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Parameter \#1 \$date of static method Carbon\\CarbonImmutable\:\:instance\(\) expects DateTimeInterface, string given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Ternary operator condition is always false\.$#'
+			identifier: ternary.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/MyRequestsHandler.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\BotConversation\:\:\$data\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Bot/Handlers/OccurrenceHandler.php
+
+		-
+			message: '#^Cannot call method label\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Bot/Handlers/OccurrenceHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:OCCURRENCE_CATEGORY is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/OccurrenceHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:OCCURRENCE_CONFIRM is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/OccurrenceHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:OCCURRENCE_DESCRIPTION is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 2
+			path: app/Bot/Handlers/OccurrenceHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:OCCURRENCE_PHOTO is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 2
+			path: app/Bot/Handlers/OccurrenceHandler.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between string and App\\Bot\\BotState\:\:OCCURRENCE_PHOTO will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Bot/Handlers/OccurrenceHandler.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\BotConversation\:\:\$data\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Bot/Handlers/OnboardingHandler.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Support\\Collection\<int, App\\Models\\Membership\>\:\:modelKeys\(\)\.$#'
+			identifier: method.notFound
+			count: 3
+			path: app/Bot/Handlers/OnboardingHandler.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Bot\\BotState\:\:UNIT_CONFIRM will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 3
+			path: app/Bot/Handlers/OnboardingHandler.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\BotConversation\:\:\$data\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Bot/Handlers/RatingHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:RATING_COMMENT is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/RatingHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:RATING_RESOLVED is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/RatingHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:RATING_SCORE is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/RatingHandler.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\BotConversation\:\:\$data\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Bot/Handlers/ReservationHandler.php
+
+		-
+			message: '#^Dead catch \- Illuminate\\Database\\DeadlockException is never thrown in the try block\.$#'
+			identifier: catch.neverThrown
+			count: 1
+			path: app/Bot/Handlers/ReservationHandler.php
+
+		-
+			message: '#^Dead catch \- InvalidArgumentException is never thrown in the try block\.$#'
+			identifier: catch.neverThrown
+			count: 1
+			path: app/Bot/Handlers/ReservationHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:RESERVATION_AREA is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/ReservationHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:RESERVATION_CONFIRM is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/ReservationHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:RESERVATION_DATE is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 2
+			path: app/Bot/Handlers/ReservationHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:RESERVATION_TIME is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 2
+			path: app/Bot/Handlers/ReservationHandler.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\BotConversation\:\:\$data\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Bot/Handlers/SyndicMessageHandler.php
+
+		-
+			message: '#^Match arm comparison between string and App\\Bot\\BotState\:\:SYNDIC_MESSAGE is always false\.$#'
+			identifier: match.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/SyndicMessageHandler.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Bot\\BotState\:\:SYNDIC_CONFIRM will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Bot/Handlers/SyndicMessageHandler.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Bot/Handlers/UnitChoiceHandler.php
+
+		-
+			message: '#^Parameter \#1 \$array \(list\<string\>\) of array_values is already a list, call has no effect\.$#'
+			identifier: arrayValues.list
+			count: 1
+			path: app/Bot/Options.php
+
+		-
+			message: '#^Method App\\Console\\Commands\\CheckReservationIntegrity\:\:manual\(\) should return Illuminate\\Support\\Collection\<int, array\{row\: object, problem\: string\}\> but returns Illuminate\\Support\\Collection\<int, array\{row\: stdClass, problem\: string\}\>\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Console/Commands/CheckReservationIntegrity.php
+
+		-
+			message: '#^Method App\\Console\\Commands\\CheckReservationIntegrity\:\:nullStatus\(\) should return Illuminate\\Support\\Collection\<int, object\> but returns Illuminate\\Support\\Collection\<int, stdClass\>\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Console/Commands/CheckReservationIntegrity.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$phone_number\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Controllers/ResidentController.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MembershipResource\:\:\$condominium\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/MembershipResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MembershipResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MembershipResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MembershipResource\:\:\$is_active\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MembershipResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MembershipResource\:\:\$notify_new_occurrences\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MembershipResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MembershipResource\:\:\$role\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/MembershipResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MembershipResource\:\:\$unit\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MembershipResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MessageLogResource\:\:\$condominium_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MessageLogResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MessageLogResource\:\:\$content\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MessageLogResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MessageLogResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MessageLogResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MessageLogResource\:\:\$direction\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MessageLogResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MessageLogResource\:\:\$error\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MessageLogResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MessageLogResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MessageLogResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MessageLogResource\:\:\$media_url\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MessageLogResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MessageLogResource\:\:\$phone_number\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MessageLogResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MessageLogResource\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/MessageLogResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\MessageLogResource\:\:\$user\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/MessageLogResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceEventResource\:\:\$actor\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceEventResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceEventResource\:\:\$actor_type\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceEventResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceEventResource\:\:\$body\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceEventResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceEventResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceEventResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceEventResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceEventResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceEventResource\:\:\$occurrence_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceEventResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceEventResource\:\:\$type\.$#'
+			identifier: property.notFound
+			count: 3
+			path: app/Http/Resources/OccurrenceEventResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$admin_response\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$category\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$channel\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$closed_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$condominium_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$description\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$first_response_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$number\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$occurrenceMedias\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$priority\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$protocol\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$rated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$rating\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$rating_comment\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$rating_requested_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$resolution_confirmed\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$resolved_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$responded_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$title\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$unit\.$#'
+			identifier: property.notFound
+			count: 7
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$unit_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$user\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\OccurrenceResource\:\:\$user_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/OccurrenceResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$cancel_reason\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$canceled_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$canceled_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$commonArea\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$common_area_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$condominium_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$created_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$decided_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$decided_by\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$decision_reason\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$end_time\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$latestNotification\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$notes\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$number\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$protocol\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$start_time\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$status\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$unit\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$unit_id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$updated_at\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$user\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property App\\Http\\Resources\\ReservationResource\:\:\$user_id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ReservationResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$block\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ResidentResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$floor\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ResidentResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ResidentResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$number\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Resources/ResidentResource.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$phone_number\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Resources/ResidentResource.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Contracts\\Auth\\StatefulGuard\:\:refresh\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Services/AuthService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Contracts\\Auth\\StatefulGuard\:\:setToken\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Services/AuthService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Relations\\HasMany\:\:managementFirst\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Http/Services/AuthService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Services/DashboardService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Services/DashboardService.php
+
+		-
+			message: '#^Cannot access property \$value on string\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Http/Services/DashboardService.php
+
+		-
+			message: '#^Cannot call method toJSON\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 4
+			path: app/Http/Services/DashboardService.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\Occurrence\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Services/DashboardService.php
+
+		-
+			message: '#^Parameter \#1 \$callback of method Illuminate\\Database\\Eloquent\\Collection\<int,App\\Models\\Reservation\>\:\:map\(\) contains unresolvable type\.$#'
+			identifier: argument.unresolvableType
+			count: 1
+			path: app/Http/Services/DashboardService.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type string\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 2
+			path: app/Http/Services/DashboardService.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>status" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Http/Services/DashboardService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$block\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Services/OccurrenceService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Services/OccurrenceService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$number\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Http/Services/OccurrenceService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$phone_number\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Http/Services/OccurrenceService.php
+
+		-
+			message: '#^Cannot call method label\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Services/OccurrenceService.php
+
+		-
+			message: '#^Method App\\Http\\Services\\OccurrenceService\:\:addResidentInfo\(\) should return App\\Models\\OccurrenceEvent but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Http/Services/OccurrenceService.php
+
+		-
+			message: '#^Method App\\Http\\Services\\OccurrenceService\:\:attachMedia\(\) should return App\\Models\\OccurrenceMedia but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Http/Services/OccurrenceService.php
+
+		-
+			message: '#^Method App\\Http\\Services\\OccurrenceService\:\:media\(\) should return App\\Models\\OccurrenceMedia but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Http/Services/OccurrenceService.php
+
+		-
+			message: '#^Method App\\Http\\Services\\OccurrenceService\:\:record\(\) should return App\\Models\\OccurrenceEvent but returns Illuminate\\Database\\Eloquent\\Model\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Http/Services/OccurrenceService.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string and App\\Enums\\OccurrenceCategory\:\:SERVICE will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Http/Services/OccurrenceService.php
+
+		-
+			message: '#^Cannot call method toJSON\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Http/Services/WhatsAppInstanceService.php
+
+		-
+			message: '#^Strict comparison using \!\=\= between string\|null and App\\Enums\\MessageStatus\:\:SENT will always evaluate to true\.$#'
+			identifier: notIdentical.alwaysTrue
+			count: 1
+			path: app/Jobs/SendOccurrenceNotification.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string\|null and App\\Enums\\MessageStatus\:\:SENT will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Jobs/SendOccurrenceNotification.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between string\|null and App\\Enums\\MessageStatus\:\:SENT will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: app/Jobs/SendWhatsAppMessages.php
+
+		-
+			message: '#^Cannot call method lte\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Models/BotConversation.php
+
+		-
+			message: '#^Property App\\Models\\BotConversation\:\:\$outcome \(string\|null\) does not accept App\\Bot\\ConversationOutcome\.$#'
+			identifier: assign.propertyType
+			count: 1
+			path: app/Models/BotConversation.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$full_name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Membership.php
+
+		-
+			message: '#^Cannot access property \$value on string\.$#'
+			identifier: property.nonObject
+			count: 1
+			path: app/Models/Occurrence.php
+
+		-
+			message: '#^Cannot call method defaultPriority\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Models/Occurrence.php
+
+		-
+			message: '#^Parameter \#1 \$category of static method App\\Models\\Occurrence\:\:titleFor\(\) expects App\\Enums\\OccurrenceCategory, string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Models/Occurrence.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$display_name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Class Illuminate\\Database\\Eloquent\\Relations\\BelongsToMany referenced with incorrect case\: Illuminate\\Database\\Eloquent\\Relations\\BelongstoMany\.$#'
+			identifier: class.nameCase
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>display_name" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Models/User.php
+
+		-
+			message: '#^Call to function in_array\(\) with arguments string, array\{App\\Bot\\BotState\:\:MENU, App\\Bot\\BotState\:\:ANYTHING_ELSE, App\\Bot\\BotState\:\:RATING_RESOLVED\} and true will always evaluate to false\.$#'
+			identifier: function.impossibleType
+			count: 1
+			path: app/Services/Occurrences/OccurrenceRating.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>phone" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/Occurrences/OccurrenceRating.php
+
+		-
+			message: '#^Cannot call method gt\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/Reservations/ReservationBookingService.php
+
+		-
+			message: '#^Cannot call method lt\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/Reservations/ReservationBookingService.php
+
+		-
+			message: '#^Parameter \#1 \$key of method Illuminate\\Support\\Collection\<int,Illuminate\\Database\\Eloquent\\Model\>\:\:every\(\) expects \(callable\(Illuminate\\Database\\Eloquent\\Model, int\)\: bool\)\|Illuminate\\Database\\Eloquent\\Model\|string, Closure\(App\\Models\\Reservation\)\: bool given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/Reservations/ReservationBookingService.php
+
+		-
+			message: '#^Call to an undefined method Illuminate\\Database\\Eloquent\\Model\:\:statusEnum\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Services/Reservations/ReservationLifecycleService.php
+
+		-
+			message: '#^Cannot call method lt\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/Reservations/ReservationLifecycleService.php
+
+		-
+			message: '#^Cannot call method lte\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/Reservations/ReservationLifecycleService.php
+
+		-
+			message: '#^Parameter \#1 \$reservation of method App\\Services\\Reservations\\ReservationLifecycleService\:\:transition\(\) expects App\\Models\\Reservation, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/Reservations/ReservationLifecycleService.php
+
+		-
+			message: '#^Parameter \#1 \$reservation of method App\\Services\\Reservations\\ReservationNotifier\:\:statusChanged\(\) expects App\\Models\\Reservation, Illuminate\\Database\\Eloquent\\Model given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/Reservations/ReservationLifecycleService.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$name\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Reservations/ReservationNotifier.php
+
+		-
+			message: '#^Cannot call method isFuture\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 1
+			path: app/Services/Reservations/ReservationNotifier.php
+
+		-
+			message: '#^Parameter \#1 \$instant of static method App\\Support\\LocalDate\:\:format\(\) expects DateTimeInterface\|null, string given\.$#'
+			identifier: argument.type
+			count: 4
+			path: app/Services/Reservations/ReservationNotifier.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type string\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/Reservations/ReservationNotifier.php
+
+		-
+			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$timezone\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Services/Telemetry/TelemetryExport.php
+
+		-
+			message: '#^Cannot access property \$value on string\.$#'
+			identifier: property.nonObject
+			count: 2
+			path: app/Services/Telemetry/TelemetryExport.php
+
+		-
+			message: '#^Cannot call method setTimezone\(\) on string\.$#'
+			identifier: method.nonObject
+			count: 2
+			path: app/Services/Telemetry/TelemetryExport.php
+
+		-
+			message: '#^Method App\\Services\\Telemetry\\TelemetryExport\:\:taskRows\(\) should return Illuminate\\Support\\Collection\<int, array\<string, int\|string\>\> but returns Illuminate\\Support\\Collection\<int, array\{participant\: int\|string, session_label\: int\|string, task\: int\|string, attempts\: int, completed\: int, refused\: int, cancelled\: int, abandoned\: int, \.\.\.\}\>\.$#'
+			identifier: return.type
+			count: 1
+			path: app/Services/Telemetry/TelemetryExport.php
+
+		-
+			message: '#^Parameter \#1 \$from of method App\\Services\\Telemetry\\TelemetryExport\:\:seconds\(\) expects Carbon\\CarbonImmutable, string given\.$#'
+			identifier: argument.type
+			count: 2
+			path: app/Services/Telemetry/TelemetryExport.php
+
+		-
+			message: '#^Parameter \#2 \$to of method App\\Services\\Telemetry\\TelemetryExport\:\:seconds\(\) expects Carbon\\CarbonImmutable, string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/Telemetry/TelemetryExport.php
+
+		-
+			message: '#^Parameter \#2 \$to of method App\\Services\\Telemetry\\TelemetryExport\:\:seconds\(\) expects Carbon\\CarbonImmutable, string\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Services/Telemetry/TelemetryExport.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>timezone" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/Telemetry/TelemetryExport.php
+
+		-
+			message: '#^Using nullsafe property access "\?\-\>value" on left side of \?\? is unnecessary\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
+			count: 1
+			path: app/Services/Telemetry/TelemetryExport.php

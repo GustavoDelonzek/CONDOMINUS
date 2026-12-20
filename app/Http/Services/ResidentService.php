@@ -12,7 +12,6 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
@@ -78,9 +77,9 @@ class ResidentService
         ];
     }
 
-    public function show(Membership $resident, Membership $current): Membership
+    public function show(Membership $resident): Membership
     {
-        $this->authorize($resident, $current);
+        $this->authorize($resident);
 
         return $resident->load(['user', 'unit.block']);
     }
@@ -133,8 +132,7 @@ class ResidentService
 
     public function update(Membership $resident, array $data): Membership
     {
-        $current = data_get($data, 'membership');
-        $this->authorize($resident, $current);
+        $this->authorize($resident);
 
         $phone = array_key_exists('phone', $data) ? $this->normalizePhone($data['phone']) : null;
 
@@ -156,9 +154,9 @@ class ResidentService
     /**
      * DELETE: the link ends, the row stays (#15).
      */
-    public function deactivate(Membership $resident, Membership $current): Membership
+    public function deactivate(Membership $resident): Membership
     {
-        $this->authorize($resident, $current);
+        $this->authorize($resident);
 
         DB::transaction(function () use ($resident) {
             $resident = Membership::whereKey($resident->id)->lockForUpdate()->firstOrFail();
@@ -349,15 +347,12 @@ class ResidentService
     }
 
     /**
-     * The panel scope: a membership of the session's condominium, and one
-     * of the roles managed here (a syndic is not edited as a resident).
+     * The panel scope: one of the roles managed here (a syndic is not
+     * edited as a resident). The route binding finds only memberships of
+     * the session's condominium (#45).
      */
-    private function authorize(Membership $resident, Membership $current): void
+    private function authorize(Membership $resident): void
     {
-        if ($resident->condominium_id !== $current->condominium_id) {
-            throw new AccessDeniedHttpException('Access denied for this action.');
-        }
-
         if (! in_array($resident->role, self::ROLES, true)) {
             throw new NotFoundHttpException('Resident not found.');
         }

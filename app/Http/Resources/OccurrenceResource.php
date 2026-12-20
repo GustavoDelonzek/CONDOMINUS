@@ -45,6 +45,13 @@ class OccurrenceResource extends JsonResource
             'first_response_at' => $this->first_response_at,
             'resolved_at' => $this->resolved_at,
             'closed_at' => $this->closed_at,
+            // Rating of the service, asked by the bot on resolving (#29).
+            // resolution_confirmed: the answer to "foi resolvido?" (false: reopened).
+            'rating_requested_at' => $this->rating_requested_at,
+            'resolution_confirmed' => $this->resolution_confirmed,
+            'rating' => $this->rating,
+            'rating_comment' => $this->rating_comment,
+            'rated_at' => $this->rated_at,
             'unit_id' => $this->unit_id,
             'unit' => $this->whenLoaded('unit', fn () => [
                 'id' => $this->unit->id,

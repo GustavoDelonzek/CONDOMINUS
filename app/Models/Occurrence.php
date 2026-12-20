@@ -6,6 +6,7 @@ use App\Enums\OccurrenceActor;
 use App\Enums\OccurrenceCategory;
 use App\Enums\OccurrenceEventType;
 use App\Enums\OccurrenceStatus;
+use App\Models\Concerns\BelongsToCondominium;
 use App\Models\Concerns\HasProtocolNumber;
 use App\Support\ProtocolNumber;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
 
 class Occurrence extends Model
 {
-    use HasFactory, HasProtocolNumber, HasUuids, SoftDeletes;
+    use BelongsToCondominium, HasFactory, HasProtocolNumber, HasUuids, SoftDeletes;
 
     protected $table = 'occurrences';
 
@@ -98,6 +99,11 @@ class Occurrence extends Model
             'first_response_at' => 'datetime',
             'resolved_at' => 'datetime',
             'closed_at' => 'datetime',
+            // Rating of the service (#29), written by the bot only.
+            'rating_requested_at' => 'datetime',
+            'resolution_confirmed' => 'boolean',
+            'rating' => 'integer',
+            'rated_at' => 'datetime',
         ];
     }
 

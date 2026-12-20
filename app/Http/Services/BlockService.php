@@ -42,7 +42,7 @@ class BlockService
     {
         $membership = data_get($data, 'membership');
 
-        if ($membership->condominium_id !== $block->condominium_id || $membership->role !== EnumRoleUser::SYNDIC->value) {
+        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
@@ -51,18 +51,9 @@ class BlockService
         return $block->fresh();
     }
 
-    public function showBlock(Block $block, Membership $membership): Block
-    {
-        if ($block->condominium_id !== $membership->condominium_id) {
-            throw new AccessDeniedHttpException('Access denied for this action.');
-        }
-
-        return $block;
-    }
-
     public function deleteBlock(Block $block, Membership $membership): void
     {
-        if ($block->condominium_id !== $membership->condominium_id || $membership->role !== EnumRoleUser::SYNDIC->value) {
+        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
