@@ -130,6 +130,12 @@ test('a reason sent on a transition that needs none is not recorded', function (
     expect(lastStatusEvent()->payload)->toEqual(['from' => 'open', 'to' => 'in_progress', 'reopened' => false]);
 });
 
+test('"other" without a note is ignored on a transition that needs no reason', function () {
+    closeOccurrence(['status' => 'in_progress', 'close_reason' => 'other'])->assertOk();
+
+    expect(lastStatusEvent()->payload)->toEqual(['from' => 'open', 'to' => 'in_progress', 'reopened' => false]);
+});
+
 test('the occurrence exposes which transitions need a reason', function () {
     closeOccurrence(['status' => 'in_progress'])
         ->assertOk()
