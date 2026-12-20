@@ -121,6 +121,18 @@ test('an empty condominium has zeros, no median and empty lists', function () {
                     ],
                     'reservations' => ['pending' => 0],
                     'bot' => ['conversations' => 0, 'completed' => 0, 'messages_received' => 0],
+                    // No occurrence nor conversation before the period: nothing to compare.
+                    'previous' => null,
+                    'series' => array_map(fn (string $date) => [
+                        'date' => $date,
+                        'responded' => 0,
+                        'median_first_response_seconds' => null,
+                        'resolved' => 0,
+                        'bot_conversations' => 0,
+                    ], [
+                        ...array_map(fn (int $day) => sprintf('2026-11-%02d', $day), range(20, 30)),
+                        ...array_map(fn (int $day) => sprintf('2026-12-%02d', $day), range(1, 19)),
+                    ]),
                 ],
                 'pending' => [
                     'occurrences' => ['total' => 0, 'items' => []],
@@ -330,6 +342,94 @@ test('bot numbers count conversations with a task and messages received in the p
     $this->client->getJson('/api/v1/dashboard/summary')
         ->assertOk()
         ->assertJsonPath('data.kpis.bot', ['conversations' => 3, 'completed' => 1, 'messages_received' => 2]);
+});
+
+test('previous has the numbers of the 30 days right before the period (FRONTEND#51)', function () {
+    $utc = fn (string $at) => CarbonImmutable::parse($at, 'UTC');
+    $user = User::factory()->create();
+
+    // The previous period runs from 21/10 to 19/11 in São Paulo (03:00 UTC).
+    dashboardOccurrences($this->condo, 3, ['created_at' => $utc('2026-11-01 12:00'), 'first_response_at' => $utc('2026-11-01 13:00')]);
+    dashboardOccurrences($this->condo, 1, ['created_at' => $utc('2026-11-02 10:00'), 'first_response_at' => $utc('2026-11-02 12:00')]);
+    dashboardOccurrences($this->condo, 1, ['status' => 'resolved', 'created_at' => $utc('2026-11-04 12:00'), 'resolved_at' => $utc('2026-11-05 12:00')]);
+    // 19/11 at 23:59 in São Paulo: previous; 20/11 at 00:00: the period.
+    dashboardOccurrences($this->condo, 1, ['created_at' => $utc('2026-11-20 02:00'), 'first_response_at' => $utc('2026-11-20 02:59')]);
+    dashboardOccurrences($this->condo, 1, ['created_at' => $utc('2026-11-20 02:00'), 'first_response_at' => $utc('2026-11-20 03:00')]);
+    // Before the previous period, and another condominium.
+    dashboardOccurrences($this->condo, 1, ['created_at' => $utc('2026-10-20 12:00'), 'first_response_at' => $utc('2026-10-21 02:59')]);
+    dashboardOccurrences($this->other, 5, ['created_at' => $utc('2026-11-01 12:00'), 'first_response_at' => $utc('2026-11-01 12:01')]);
+
+    $this->travelTo($utc('2026-11-10 12:00'));
+    BotConversation::factory()->create(['condominium_id' => $this->condo->id, 'user_id' => $user->id, 'flow' => BotFlow::OCCURRENCE])
+        ->close(ConversationOutcome::COMPLETED);
+    BotConversation::factory()->create(['condominium_id' => $this->condo->id, 'user_id' => $user->id, 'flow' => BotFlow::RATING]);
+    $this->travelTo($this->now);
+
+    $response = $this->client->getJson('/api/v1/dashboard/summary')->assertOk();
+
+    expect($response->json('data.kpis.occurrences.responded_in_period'))->toBe(1)
+        ->and($response->json('data.kpis.previous'))->toBe([
+            'period' => [
+                'days' => 30,
+                'from' => '2026-10-21T03:00:00.000000Z',
+                'to' => '2026-11-20T03:00:00.000000Z',
+                'date_from' => '2026-10-21',
+                'date_to' => '2026-11-19',
+            ],
+            'occurrences' => [
+                'resolved_in_period' => 1,
+                // 1 h, 1 h, 1 h, 2 h and 59 min.
+                'median_first_response_seconds' => 3600,
+                'responded_in_period' => 5,
+                'rating' => ['requested' => 0, 'count' => 0, 'satisfied' => 0, 'average' => null],
+            ],
+            'bot' => ['conversations' => 1, 'completed' => 1, 'messages_received' => 0],
+        ]);
+});
+
+test('series has every day of the period, today included, in the condominium time zone (FRONTEND#51)', function () {
+    $utc = fn (string $at) => CarbonImmutable::parse($at, 'UTC');
+    $user = User::factory()->create();
+
+    // 18/12 at 23:30 in São Paulo.
+    dashboardOccurrences($this->condo, 1, ['created_at' => $utc('2026-12-19 02:00'), 'first_response_at' => $utc('2026-12-19 02:30')]);
+    dashboardOccurrences($this->condo, 1, ['created_at' => $utc('2026-12-18 12:00'), 'first_response_at' => $utc('2026-12-18 13:30')]);
+    dashboardOccurrences($this->condo, 2, ['status' => 'resolved', 'resolved_at' => $utc('2026-12-19 14:00')]);
+    dashboardOccurrences($this->other, 3, ['created_at' => $utc('2026-12-18 12:00'), 'first_response_at' => $utc('2026-12-18 12:01')]);
+    BotConversation::factory()->create(['condominium_id' => $this->condo->id, 'user_id' => $user->id, 'flow' => BotFlow::RESERVATION]);
+    BotConversation::factory()->create(['condominium_id' => $this->condo->id, 'user_id' => $user->id, 'flow' => null]);
+
+    $series = $this->client->getJson('/api/v1/dashboard/summary')->assertOk()->json('data.kpis.series');
+
+    expect($series)->toHaveCount(30)
+        ->and($series[0]['date'])->toBe('2026-11-20')
+        ->and($series[28])->toBe([
+            'date' => '2026-12-18',
+            'responded' => 2,
+            // 30 min and 1 h 30 min.
+            'median_first_response_seconds' => 3600,
+            'resolved' => 0,
+            'bot_conversations' => 0,
+        ])
+        ->and($series[29])->toBe([
+            'date' => '2026-12-19',
+            'responded' => 0,
+            'median_first_response_seconds' => null,
+            'resolved' => 2,
+            'bot_conversations' => 1,
+        ]);
+});
+
+test('a condominium with bot conversations before the period has a previous', function () {
+    // Before the previous period too: there is history, with zeros to compare.
+    $this->travelTo($this->now->subDays(75));
+    BotConversation::factory()->create(['condominium_id' => $this->condo->id, 'user_id' => User::factory()->create()->id, 'flow' => BotFlow::OCCURRENCE]);
+    $this->travelTo($this->now);
+
+    $this->client->getJson('/api/v1/dashboard/summary')
+        ->assertOk()
+        ->assertJsonPath('data.kpis.previous.bot.conversations', 0)
+        ->assertJsonPath('data.kpis.previous.occurrences.median_first_response_seconds', null);
 });
 
 test('whatsapp state comes from the stored instance', function (string $status, bool $connected) {

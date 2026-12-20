@@ -11,6 +11,7 @@ use App\Models\MessageLog;
 use App\Models\Occurrence;
 use App\Models\Reservation;
 use App\Models\WhatsappInstance;
+use App\Support\DailySeries;
 use App\Support\ListingFilters;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -21,6 +22,10 @@ use Illuminate\Support\Facades\Cache;
  * The home of the panel (#32): what needs the syndic now (pending block),
  * a few numbers of the period (KPIs) and the state of the WhatsApp
  * connection, in one response. One aggregate query per table.
+ *
+ * The KPIs of the period also come for the period of the same length
+ * right before (kpis.previous) and day by day (kpis.series), for the
+ * variation and the sparklines of the cards (FRONTEND#51).
  *
  * Cached for CACHE_SECONDS per condominium, period and limit: the home is
  * "almost live" and nothing needs to be invalidated.
@@ -88,6 +93,8 @@ class DashboardService
                     'pending' => $pendingReservations,
                 ],
                 'bot' => $this->botNumbers($condominiumId, $from),
+                'previous' => $this->previous($condominiumId, $from, $days),
+                'series' => $this->series($condominiumId, $timezone, $from, $days),
             ],
             'pending' => [
                 'occurrences' => [
@@ -179,14 +186,11 @@ class DashboardService
      *
      * @return array{conversations: int, completed: int, messages_received: int}
      */
-    private function botNumbers(string $condominiumId, CarbonImmutable $from): array
+    private function botNumbers(string $condominiumId, CarbonImmutable $from, ?CarbonImmutable $until = null): array
     {
-        $conversations = BotConversation::query()
-            ->where('condominium_id', $condominiumId)
+        $conversations = $this->botConversationsQuery($condominiumId)
             ->where('started_at', '>=', $from)
-            ->whereNotNull('flow')
-            // The rating (#29) is a question of the bot's, not a task of the resident's.
-            ->where('flow', '!=', BotFlow::RATING->value)
+            ->when($until, fn (Builder $query) => $query->where('started_at', '<', $until))
             ->selectRaw("count(*) as conversations, count(*) filter (where outcome = 'completed') as completed")
             ->toBase()
             ->first();
@@ -197,9 +201,132 @@ class DashboardService
             'messages_received' => MessageLog::query()
                 ->where('condominium_id', $condominiumId)
                 ->where('created_at', '>=', $from)
+                ->when($until, fn (Builder $query) => $query->where('created_at', '<', $until))
                 ->where('direction', 'inbound')
                 ->count(),
         ];
+    }
+
+    /**
+     * Bot conversations with a task: rows without a flow are time in the
+     * menu (#48), and the rating (#29) is a question of the bot's, not a
+     * task of the resident's.
+     *
+     * @return Builder<BotConversation>
+     */
+    private function botConversationsQuery(string $condominiumId): Builder
+    {
+        return BotConversation::query()
+            ->where('condominium_id', $condominiumId)
+            ->whereNotNull('flow')
+            ->where('flow', '!=', BotFlow::RATING->value);
+    }
+
+    /**
+     * The numbers of the period for the $days whole days right before $from,
+     * by the same rules (open, in progress and pending are now, so they have
+     * no previous). Null when the condominium has no occurrence and no bot
+     * conversation before $from: there is nothing to compare.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function previous(string $condominiumId, CarbonImmutable $from, int $days): ?array
+    {
+        $hasHistory = Occurrence::query()
+            ->where('condominium_id', $condominiumId)
+            ->where('created_at', '<', $from)
+            ->exists()
+            || BotConversation::query()
+                ->where('condominium_id', $condominiumId)
+                ->where('started_at', '<', $from)
+                ->exists();
+
+        if (! $hasHistory) {
+            return null;
+        }
+
+        $start = $from->subDays($days);
+        $resolved = 'status in (?, ?) and resolved_at >= ? and resolved_at < ?';
+        $responded = 'first_response_at >= ? and first_response_at < ?';
+        $rated = 'rated_at >= ? and rated_at < ?';
+        $period = [$start, $from];
+
+        $row = Occurrence::query()
+            ->where('condominium_id', $condominiumId)
+            ->selectRaw(
+                "count(*) filter (where {$resolved}) as resolved_in_period,
+                 count(*) filter (where {$responded}) as responded_in_period,
+                 percentile_cont(0.5) within group (order by extract(epoch from first_response_at - created_at))
+                     filter (where {$responded}) as median_first_response_seconds,
+                 count(*) filter (where rating_requested_at >= ? and rating_requested_at < ?) as rating_requested,
+                 count(*) filter (where {$rated}) as rating_count,
+                 count(*) filter (where {$rated} and rating >= 4) as rating_satisfied,
+                 avg(rating) filter (where {$rated}) as rating_average",
+                [
+                    OccurrenceStatus::RESOLVED->value,
+                    OccurrenceStatus::CLOSED->value,
+                    ...$period, ...$period, ...$period, ...$period, ...$period, ...$period, ...$period,
+                ],
+            )
+            ->toBase()
+            ->first();
+
+        return [
+            'period' => [
+                'days' => $days,
+                'from' => $start->toJSON(),
+                'to' => $from->toJSON(),
+                'date_from' => $start->toDateString(),
+                'date_to' => $from->subDay()->toDateString(),
+            ],
+            'occurrences' => [
+                'resolved_in_period' => (int) $row->resolved_in_period,
+                'median_first_response_seconds' => $row->median_first_response_seconds === null
+                    ? null
+                    : (int) round((float) $row->median_first_response_seconds),
+                'responded_in_period' => (int) $row->responded_in_period,
+                'rating' => [
+                    'requested' => (int) $row->rating_requested,
+                    'count' => (int) $row->rating_count,
+                    'satisfied' => (int) $row->rating_satisfied,
+                    'average' => $row->rating_average === null ? null : round((float) $row->rating_average, 2),
+                ],
+            ],
+            'bot' => $this->botNumbers($condominiumId, $start, $from),
+        ];
+    }
+
+    /**
+     * Day by day of the period, today included: occurrences first answered
+     * (with the median time to the first reply), resolved, and bot
+     * conversations with a task, by the same rules as the KPIs.
+     *
+     * @return list<array<string, int|string|null>>
+     */
+    private function series(string $condominiumId, string $timezone, CarbonImmutable $from, int $days): array
+    {
+        $end = $from->addDays($days);
+        $occurrences = fn () => Occurrence::query()->where('condominium_id', $condominiumId);
+
+        $responded = DailySeries::perDay(
+            $occurrences(), 'first_response_at', $timezone, $from, $end,
+            'extract(epoch from first_response_at - created_at)',
+        );
+        $resolved = DailySeries::perDay(
+            $occurrences()->whereIn('status', [OccurrenceStatus::RESOLVED->value, OccurrenceStatus::CLOSED->value]),
+            'resolved_at', $timezone, $from, $end,
+        );
+        $conversations = DailySeries::perDay(
+            $this->botConversationsQuery($condominiumId), 'started_at', $timezone, $from, $end,
+        );
+
+        return array_map(fn (string $day) => [
+            'date' => $day,
+            'responded' => $responded[$day]['count'] ?? 0,
+            'median_first_response_seconds' => $responded[$day]['median_seconds'] ?? null,
+            'resolved' => $resolved[$day]['count'] ?? 0,
+            'bot_conversations' => $conversations[$day]['count'] ?? 0,
+        ], DailySeries::days($from, $days));
     }
 
     /**

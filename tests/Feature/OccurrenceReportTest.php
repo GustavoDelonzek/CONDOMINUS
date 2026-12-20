@@ -98,6 +98,16 @@ test('an empty period has zeros, every category and status, and no times', funct
                 'first_response' => ['count' => 0, 'median_seconds' => null, 'average_seconds' => null],
                 'resolution' => ['count' => 0, 'median_seconds' => null, 'average_seconds' => null],
                 'rating' => ['requested' => 0, 'count' => 0, 'satisfied' => 0, 'average' => null],
+                // No occurrence before the period: nothing to compare.
+                'previous' => null,
+                'series' => array_map(fn (int $day) => [
+                    'date' => sprintf('2026-12-%02d', $day),
+                    'opened' => 0,
+                    'first_response_count' => 0,
+                    'first_response_median_seconds' => null,
+                    'resolution_count' => 0,
+                    'resolution_median_seconds' => null,
+                ], range(1, 15)),
                 'generated_at' => '2026-12-19T15:00:00.000000Z',
             ],
         ]);
@@ -242,6 +252,89 @@ test('replies, resolutions and ratings after the end of a past period are left o
         ->assertJsonPath('data.first_response.count', 0)
         ->assertJsonPath('data.resolution.count', 0)
         ->assertJsonPath('data.rating', ['requested' => 0, 'count' => 0, 'satisfied' => 0, 'average' => null]);
+});
+
+test('previous has the same numbers for the period of the same length right before (FRONTEND#51)', function () {
+    $utc = fn (string $at) => CarbonImmutable::parse($at, 'UTC');
+
+    // Before the previous period (16/11 to 30/11): only history.
+    reportOccurrences($this->condo, 1, ['created_at' => $utc('2026-11-10 12:00')]);
+    // Previous period.
+    reportOccurrences($this->condo, 1, [
+        'created_at' => $utc('2026-11-20 12:00'),
+        'first_response_at' => $utc('2026-11-20 13:00'),
+        'status' => 'resolved',
+        'resolved_at' => $utc('2026-11-21 12:00'),
+        'rating_requested_at' => $utc('2026-11-21 12:00'),
+        'rating' => 5,
+        'rated_at' => $utc('2026-11-22 12:00'),
+    ]);
+    // 30/11 at 23:30 in São Paulo: still the previous period.
+    reportOccurrences($this->condo, 2, [
+        'created_at' => $utc('2026-12-01 02:30'),
+        'first_response_at' => $utc('2026-12-01 02:40'),
+    ]);
+    // The period itself.
+    reportOccurrences($this->condo, 3, ['created_at' => $utc('2026-12-03 12:00')]);
+    // Another condominium.
+    reportOccurrences($this->other, 7, ['created_at' => $utc('2026-11-20 12:00'), 'first_response_at' => $utc('2026-11-20 12:05')]);
+
+    $this->client->getJson('/api/v1/reports/occurrences?from=2026-12-01&to=2026-12-15')
+        ->assertOk()
+        ->assertJsonPath('data.opened.total', 3)
+        ->assertJsonPath('data.previous', [
+            'period' => [
+                'from' => '2026-11-16',
+                'to' => '2026-11-30',
+                'days' => 15,
+                'starts_at' => '2026-11-16T03:00:00.000000Z',
+                'ends_at' => '2026-12-01T03:00:00.000000Z',
+            ],
+            'opened' => ['total' => 3],
+            // 10 min, 10 min and 1 h.
+            'first_response' => ['count' => 3, 'median_seconds' => 600, 'average_seconds' => 1600],
+            'resolution' => ['count' => 1, 'median_seconds' => 86400, 'average_seconds' => 86400],
+            'rating' => ['requested' => 1, 'count' => 1, 'satisfied' => 1, 'average' => 5],
+        ]);
+});
+
+test('series has every day of the period, in the condominium time zone (FRONTEND#51)', function () {
+    $utc = fn (string $at) => CarbonImmutable::parse($at, 'UTC');
+
+    // 01/12 at 23:00 in São Paulo.
+    reportOccurrences($this->condo, 1, ['created_at' => $utc('2026-12-02 02:00')]);
+    reportOccurrences($this->condo, 1, ['created_at' => $utc('2026-12-03 11:00'), 'first_response_at' => $utc('2026-12-03 12:00')]);
+    reportOccurrences($this->condo, 1, ['created_at' => $utc('2026-12-03 11:00'), 'first_response_at' => $utc('2026-12-03 11:20')]);
+    reportOccurrences($this->condo, 1, [
+        'created_at' => $utc('2026-12-03 12:00'),
+        'status' => 'closed',
+        'resolved_at' => $utc('2026-12-05 12:00'),
+        'closed_at' => $utc('2026-12-06 12:00'),
+    ]);
+    // Closed without being resolved: not a resolution.
+    reportOccurrences($this->condo, 1, ['created_at' => $utc('2026-12-03 12:00'), 'status' => 'closed', 'closed_at' => $utc('2026-12-05 12:00')]);
+    reportOccurrences($this->other, 4, ['created_at' => $utc('2026-12-03 12:00')]);
+
+    $series = $this->client->getJson('/api/v1/reports/occurrences?from=2026-12-01&to=2026-12-07')
+        ->assertOk()
+        ->json('data.series');
+
+    expect($series)->toHaveCount(7)
+        ->and(array_column($series, 'date'))->toBe([
+            '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07',
+        ])
+        ->and(array_column($series, 'opened'))->toBe([1, 0, 4, 0, 0, 0, 0])
+        ->and($series[2])->toMatchArray([
+            'first_response_count' => 2,
+            // 20 min and 1 h.
+            'first_response_median_seconds' => 2400,
+        ])
+        ->and($series[4])->toMatchArray([
+            'resolution_count' => 1,
+            'resolution_median_seconds' => 2 * 86400,
+        ])
+        ->and($series[5]['resolution_count'])->toBe(0)
+        ->and($series[5]['resolution_median_seconds'])->toBeNull();
 });
 
 test('the period is whole days in the condominium time zone', function () {
