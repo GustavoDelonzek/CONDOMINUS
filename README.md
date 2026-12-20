@@ -123,10 +123,21 @@ docker compose exec -T app php artisan reservations:check-integrity --fix
 docker compose exec -T app php artisan migrate
 ```
 
+Rode o check, o `--fix` e o `migrate` com a aplicação, a fila e o bot parados
+(ou com `php artisan down`): uma reserva criada entre o `--fix` e o `migrate`
+ainda pode abortar a migration.
+
 Reservas com início/fim nulos, fim antes do início ou status desconhecido não
 têm correção automática: o comando as lista e sai com erro até serem
-corrigidas à mão. Cada cancelamento feito pelo `--fix` fica registrado no
-motivo da reserva e no log da aplicação.
+corrigidas à mão. Depois de corrigir, rode `reservations:check-integrity` de
+novo (com `--fix` se preciso) até ele sair sem erro, e só então o `migrate`:
+uma reserva corrigida pode passar a se sobrepor a outra.
+
+Cada cancelamento feito pelo `--fix` fica registrado no motivo da reserva e no
+log da aplicação. A regra ignora o status: uma reserva já confirmada pelo
+síndico é cancelada se outra mais antiga (mesmo pendente) ocupar o horário, e
+o morador não é avisado. Depois do `--fix`, avise os moradores das reservas
+listadas como canceladas.
 
 ### Dados de demonstração
 

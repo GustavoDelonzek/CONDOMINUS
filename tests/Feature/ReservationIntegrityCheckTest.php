@@ -201,3 +201,22 @@ it('records the reason in decision_reason on the schema before the migration', f
         ->and($row->decided_at)->not->toBeNull()
         ->and(DB::table('reservations')->where('id', $old->id)->value('status'))->toBe('confirmed');
 });
+
+it('keeps the syndic decision on the schema before the migration', function () {
+    dropOverlapConstraint();
+    $old = integrityReservation('10:00', '12:00', 'pending', '2027-01-01 09:00');
+    $decidedAt = CarbonImmutable::parse('2027-01-03 10:00', INTEGRITY_SP);
+    $new = integrityReservation('11:00', '13:00', 'confirmed', '2027-01-02 09:00', [
+        'decided_at' => $decidedAt,
+        'decision_reason' => 'Aprovada.',
+    ]);
+    DB::statement('ALTER TABLE reservations DROP COLUMN canceled_by, DROP COLUMN canceled_at, DROP COLUMN cancel_reason');
+
+    $this->artisan('reservations:check-integrity --fix')->assertSuccessful();
+
+    $row = DB::table('reservations')->where('id', $new->id)->first();
+    expect($row->status)->toBe('canceled')
+        ->and($row->decision_reason)->toBe('Aprovada.')
+        ->and(CarbonImmutable::parse($row->decided_at)->equalTo($decidedAt))->toBeTrue()
+        ->and(DB::table('reservations')->where('id', $old->id)->value('status'))->toBe('pending');
+});

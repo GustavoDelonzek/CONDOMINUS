@@ -162,7 +162,9 @@ class CheckReservationIntegrity extends Command
     /**
      * Cancels as the system (canceled_by null). The reason goes to
      * cancel_reason; on the schema before the migration, which has no
-     * cancel columns yet, to decision_reason. Each change is logged too.
+     * cancel columns yet, to decision_reason, but only when the row has no
+     * decision of the syndic (it would overwrite his reason and date, with
+     * decided_by still pointing to him). Each change is logged too.
      *
      * @param  Collection<int, array{row: object, kept: object}>  $overlaps
      * @param  Collection<int, object>  $nullStatus
@@ -188,7 +190,9 @@ class CheckReservationIntegrity extends Command
 
         if (Schema::hasColumn(self::TABLE, 'cancel_reason')) {
             $changes += ['canceled_at' => now(), 'cancel_reason' => $reason];
-        } elseif (Schema::hasColumn(self::TABLE, 'decision_reason')) {
+        } elseif (Schema::hasColumn(self::TABLE, 'decision_reason')
+            && ($row->decision_reason ?? null) === null
+            && ($row->decided_at ?? null) === null) {
             $changes += ['decided_at' => now(), 'decision_reason' => $reason];
         }
 
