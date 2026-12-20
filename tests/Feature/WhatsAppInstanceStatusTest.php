@@ -120,3 +120,15 @@ it('reads an unknown stored state as close', function () {
         ->assertJsonPath('status', 'qrcode')
         ->assertJsonPath('state', 'close');
 });
+
+it('gives nothing of another condominium instance', function () {
+    statusInstance(['phone_number_connected' => '+5542991239043']);
+    $this->whatsapp->connectionState = 'open';
+    $this->whatsapp->connectedJid = '5542991239043@s.whatsapp.net';
+
+    actingAsSyndic(Condominium::factory()->create())->getJson('/api/v1/whatsapp/instance')
+        ->assertOk()
+        ->assertJsonPath('status', 'not_configured')
+        ->assertJsonPath('phone_number_connected', null)
+        ->assertJsonPath('phone_number_masked', null);
+});
