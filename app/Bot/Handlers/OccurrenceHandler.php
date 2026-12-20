@@ -166,6 +166,13 @@ class OccurrenceHandler implements StateHandler
 
     private function register(BotConversation $conversation, array $data): Transition
     {
+        // Without a unit, only a porter registers one (#90): the porter link
+        // may have been deactivated mid-task while another link stays.
+        if ($conversation->unit_id === null && ! $conversation->isPorter()) {
+            return MenuHandler::residentsOnly('ocorrências')
+                ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
+        }
+
         // One transaction: the occurrence and its "created" event (#39).
         $occurrence = DB::transaction(fn () => Occurrence::create([
             'condominium_id' => $conversation->condominium_id,

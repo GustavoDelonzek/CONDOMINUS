@@ -88,6 +88,13 @@ class SyndicMessageHandler implements StateHandler
             return Transition::reply(self::PROMPT)->to(BotState::SYNDIC_MESSAGE, []);
         }
 
+        // Without a unit, only a porter writes (#90): the porter link may
+        // have been deactivated mid-task while another link stays.
+        if ($conversation->unit_id === null && ! $conversation->isPorter()) {
+            return MenuHandler::syndicMessageResidentsOnly()
+                ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
+        }
+
         // One transaction: the occurrence and its "created" event (#39).
         $occurrence = DB::transaction(fn () => Occurrence::create([
             'condominium_id' => $conversation->condominium_id,
