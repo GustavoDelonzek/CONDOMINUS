@@ -7,6 +7,7 @@ use App\Models\TelemetrySessionLabel;
 use App\Models\User;
 use App\Support\Phone;
 use Illuminate\Console\Command;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 
 /**
@@ -36,6 +37,22 @@ class LabelTelemetryParticipant extends Command
         }
 
         $phone = Phone::normalize((string) $this->argument('phone'));
+
+        if ($this->option('remove')) {
+            // No active membership needed: the participant may have left
+            // the condominium after the test session.
+            $user = $phone ? User::withTrashed()->where('phone_number', $phone)->first() : null;
+            if (! $user) {
+                $this->error('Nenhum usuário com esse telefone.');
+
+                return self::FAILURE;
+            }
+            TelemetrySessionLabel::where('condominium_id', $condominiumId)->where('user_id', $user->id)->delete();
+            $this->info('Rótulo removido de '.Phone::mask($phone).'.');
+
+            return self::SUCCESS;
+        }
+
         $user = $phone ? User::where('phone_number', $phone)->first() : null;
         $member = $user && Membership::query()
             ->where('user_id', $user->id)
@@ -50,13 +67,6 @@ class LabelTelemetryParticipant extends Command
         }
 
         $masked = Phone::mask($phone);
-
-        if ($this->option('remove')) {
-            TelemetrySessionLabel::where('condominium_id', $condominiumId)->where('user_id', $user->id)->delete();
-            $this->info("Rótulo removido de {$masked}.");
-
-            return self::SUCCESS;
-        }
 
         $label = Str::upper(trim((string) $this->argument('label')));
         if (! preg_match(TelemetrySessionLabel::PATTERN, $label)) {
@@ -75,10 +85,16 @@ class LabelTelemetryParticipant extends Command
             return self::FAILURE;
         }
 
-        TelemetrySessionLabel::updateOrCreate(
-            ['condominium_id' => $condominiumId, 'user_id' => $user->id],
-            ['label' => $label],
-        );
+        try {
+            TelemetrySessionLabel::updateOrCreate(
+                ['condominium_id' => $condominiumId, 'user_id' => $user->id],
+                ['label' => $label],
+            );
+        } catch (UniqueConstraintViolationException) {
+            $this->error("O rótulo {$label} já é de outro participante.");
+
+            return self::FAILURE;
+        }
         $this->info("{$masked} agora é {$label}.");
 
         return self::SUCCESS;

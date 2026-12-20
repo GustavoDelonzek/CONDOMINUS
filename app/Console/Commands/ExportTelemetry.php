@@ -16,6 +16,9 @@ use Throwable;
  * --from and --to filter by the start of the conversation. A date alone
  * ("2027-01-10") is the whole day in the condominium's time zone
  * (America/Sao_Paulo without --condominium).
+ *
+ * The "conversation" and "attempt" columns count only the conversations
+ * inside the filters, so they are relative to each export.
  */
 class ExportTelemetry extends Command
 {

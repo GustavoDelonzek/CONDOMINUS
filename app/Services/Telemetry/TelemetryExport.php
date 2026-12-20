@@ -25,6 +25,11 @@ use Illuminate\Support\Str;
  * (run bot:expire-conversations first to close the idle ones). Rows
  * without a flow are time spent in the menu: they are in the conversation
  * file as task "menu" and left out of the per-task file.
+ *
+ * The "conversation" and "attempt" numbers are relative to the export:
+ * they count only the conversations inside the filters (--from, --to,
+ * --labelled), so the same conversation may get other numbers in an
+ * export with other filters.
  */
 class TelemetryExport
 {
@@ -78,21 +83,47 @@ class TelemetryExport
             'tasks_file' => $disk->path($tasksFile),
             'conversations' => $rows->count(),
             'participants' => $rows->pluck('participant')->unique()->count(),
-            'open_skipped' => $this->scope($condominiumId, $from, $to)->whereNull('ended_at')->count(),
+            'open_skipped' => $this->openCount($condominiumId, $from, $to, $labelledOnly),
         ];
     }
 
+    /** Open conversations in the filters, which the export leaves out. */
+    private function openCount(?string $condominiumId, ?CarbonImmutable $from, ?CarbonImmutable $to, bool $labelledOnly): int
+    {
+        $open = $this->scope($condominiumId, $from, $to)->whereNull('ended_at');
+        if (! $labelledOnly) {
+            return $open->count();
+        }
+
+        $labels = $this->labels($condominiumId);
+
+        return $open->get(['condominium_id', 'user_id'])
+            ->filter(fn (BotConversation $c) => $labels->has($this->key($c->condominium_id, $c->user_id)))
+            ->count();
+    }
+
     /**
-     * One row per ended conversation, oldest first, numbered in that order.
+     * Session labels keyed by participant.
+     *
+     * @return Collection<string, string>
+     */
+    private function labels(?string $condominiumId): Collection
+    {
+        return TelemetrySessionLabel::query()
+            ->when($condominiumId, fn ($q) => $q->where('condominium_id', $condominiumId))
+            ->get(['condominium_id', 'user_id', 'label'])
+            ->mapWithKeys(fn (TelemetrySessionLabel $l) => [$this->key($l->condominium_id, $l->user_id) => $l->label]);
+    }
+
+    /**
+     * One row per ended conversation, oldest first, numbered in that order
+     * (numbers relative to this export's filters).
      *
      * @return Collection<int, array<string, int|string>>
      */
     public function conversationRows(?string $condominiumId, ?CarbonImmutable $from, ?CarbonImmutable $to, bool $labelledOnly = false): Collection
     {
-        $labels = TelemetrySessionLabel::query()
-            ->when($condominiumId, fn ($q) => $q->where('condominium_id', $condominiumId))
-            ->get(['condominium_id', 'user_id', 'label'])
-            ->mapWithKeys(fn (TelemetrySessionLabel $l) => [$this->key($l->condominium_id, $l->user_id) => $l->label]);
+        $labels = $this->labels($condominiumId);
 
         $conversations = $this->scope($condominiumId, $from, $to)
             ->whereNotNull('ended_at')

@@ -227,3 +227,32 @@ it('labels a participant by phone, with a short unique code', function () {
     $this->artisan('telemetry:label', ['phone' => '41990000001', '--condominium' => $this->condo->id, '--remove' => true])->assertSuccessful();
     expect(TelemetrySessionLabel::count())->toBe(0);
 });
+
+it('counts open conversations within the same filters, labelled only too', function () {
+    telemetryConversation($this->ana, $this->condo, BotFlow::OCCURRENCE, ConversationOutcome::COMPLETED, messages: 1);
+    foreach ([$this->ana, $this->bruno] as $user) {
+        BotConversation::factory()->create([
+            'condominium_id' => $this->condo->id,
+            'user_id' => $user->id,
+            'phone' => ltrim($user->phone_number, '+'),
+            'state' => BotState::MENU,
+        ]);
+    }
+    TelemetrySessionLabel::create(['condominium_id' => $this->condo->id, 'user_id' => $this->ana->id, 'label' => 'P01']);
+
+    $export = new TelemetryExport;
+
+    expect($export->export($this->condo->id, null, null)['open_skipped'])->toBe(2)
+        ->and($export->export($this->condo->id, null, null, labelledOnly: true)['open_skipped'])->toBe(1);
+});
+
+it('removes a label after the participant left the condominium', function () {
+    TelemetrySessionLabel::create(['condominium_id' => $this->condo->id, 'user_id' => $this->ana->id, 'label' => 'P01']);
+    Membership::where('user_id', $this->ana->id)->update(['is_active' => false]);
+    $this->ana->delete();
+
+    $this->artisan('telemetry:label', ['phone' => '41990000001', '--condominium' => $this->condo->id, '--remove' => true])->assertSuccessful();
+    expect(TelemetrySessionLabel::count())->toBe(0);
+
+    $this->artisan('telemetry:label', ['phone' => '41990000009', '--condominium' => $this->condo->id, '--remove' => true])->assertFailed();
+});
