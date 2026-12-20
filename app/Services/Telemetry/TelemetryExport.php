@@ -199,13 +199,17 @@ class TelemetryExport
             ->values();
     }
 
-    /** Conversations started in [from, to] in the condominium (all when null). */
+    /**
+     * Conversations started in [from, to] in the condominium (all when null).
+     * The bounds go in UTC: the query binding drops the offset, so a moment
+     * in the condominium's zone would be read as UTC.
+     */
     private function scope(?string $condominiumId, ?CarbonImmutable $from, ?CarbonImmutable $to)
     {
         return BotConversation::query()
             ->when($condominiumId, fn ($q) => $q->where('condominium_id', $condominiumId))
-            ->when($from, fn ($q) => $q->where('started_at', '>=', $from))
-            ->when($to, fn ($q) => $q->where('started_at', '<=', $to));
+            ->when($from, fn ($q) => $q->where('started_at', '>=', $from->utc()))
+            ->when($to, fn ($q) => $q->where('started_at', '<=', $to->utc()));
     }
 
     private function key(string $condominiumId, string $userId): string
