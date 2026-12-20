@@ -147,6 +147,10 @@ por exemplo `qa.syndic@teste.com`, `qa.company_admin@teste.com`,
 `qa.resident@teste.com`, `qa.multi@teste.com` (dois condomínios) e
 `qa.superadmin@teste.com`. Veja `database/seeders/DatabaseSeeder.php`.
 
+Para as sessões com usuários há um condomínio de demonstração separado
+(`php artisan db:seed --class=DemoSeeder`); o roteiro completo do ambiente de
+teste está em [`TESTE-USUARIOS.md`](TESTE-USUARIOS.md).
+
 ## Testes
 
 Os testes de Feature rodam contra PostgreSQL (banco `condominus_test`, forçado
@@ -171,7 +175,9 @@ arquivos sem relação com a mudança).
 
 ## Backup do banco
 
-Os dumps ficam em `backup/` (ignorada pelo git). Os comandos abaixo usam os
+Os dumps ficam em `backup/` (ignorada pelo git). O jeito mais simples é usar
+os scripts `scripts/db-backup.sh [rótulo]` e `scripts/db-restore.sh ARQUIVO`
+(veja `TESTE-USUARIOS.md`). Os comandos abaixo usam os
 valores padrão (`-U root -d condominus`); ajuste se `DB_USERNAME` /
 `DB_DATABASE` mudarem.
 
