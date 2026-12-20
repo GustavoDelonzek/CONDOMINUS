@@ -5,6 +5,7 @@ namespace App\Http\Services;
 use App\Enums\MessageStatus;
 use App\Enums\OccurrenceActor;
 use App\Enums\OccurrenceCategory;
+use App\Enums\OccurrenceCloseReason;
 use App\Enums\OccurrenceEventType;
 use App\Enums\OccurrenceStatus;
 use App\Http\Enums\EnumRoleUser;
@@ -26,6 +27,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -115,13 +117,15 @@ class OccurrenceService
         $actor = $membership->user_id ? User::find($membership->user_id) : null;
         $nextStatus = OccurrenceStatus::from(data_get($data, 'status'));
         $answer = trim((string) data_get($data, 'admin_response'));
+        $closeReason = OccurrenceCloseReason::tryFrom((string) data_get($data, 'close_reason'));
+        $closeNote = data_get($data, 'close_reason_note');
 
-        [$statusEvent, $reply] = DB::transaction(function () use ($occurrence, $data, $actor, $nextStatus, $answer) {
+        [$statusEvent, $reply] = DB::transaction(function () use ($occurrence, $data, $actor, $nextStatus, $answer, $closeReason, $closeNote) {
             $this->lock($occurrence);
             $wasClosed = $occurrence->statusEnum() === OccurrenceStatus::CLOSED;
 
             $statusEvent = $nextStatus !== $occurrence->statusEnum()
-                ? $this->transition($occurrence, $nextStatus, $actor)
+                ? $this->transition($occurrence, $nextStatus, $actor, $closeReason, $closeNote)
                 : null;
 
             if (array_key_exists('priority', $data)) {
@@ -150,8 +154,13 @@ class OccurrenceService
      * The only way to change an occurrence's status (#39). Checks the
      * transition against OccurrenceStatus, stamps resolved_at/closed_at and
      * records the change in the timeline. Callers hold the row lock.
+     *
+     * A direct close (#74) needs $reason, and "other" a $note too; both go
+     * into the event's payload. On other transitions they are ignored.
+     *
+     * @throws ValidationException a direct close without its reason
      */
-    public function transition(Occurrence $occurrence, OccurrenceStatus $next, ?User $actor = null): OccurrenceEvent
+    public function transition(Occurrence $occurrence, OccurrenceStatus $next, ?User $actor = null, ?OccurrenceCloseReason $reason = null, ?string $note = null): OccurrenceEvent
     {
         $current = $occurrence->statusEnum();
 
@@ -159,6 +168,22 @@ class OccurrenceService
             throw new UnprocessableEntityHttpException(
                 "Invalid status transition from \"{$current->value}\" to \"{$next->value}\"."
             );
+        }
+
+        $closing = [];
+
+        if ($current->requiresReasonTo($next)) {
+            $note = ($note = trim((string) $note)) === '' ? null : $note;
+
+            if ($reason === null) {
+                throw ValidationException::withMessages(['close_reason' => 'Informe o motivo do encerramento.']);
+            }
+
+            if ($reason->requiresNote() && $note === null) {
+                throw ValidationException::withMessages(['close_reason_note' => 'Descreva o motivo.']);
+            }
+
+            $closing = ['reason' => $reason->value, ...($note === null ? [] : ['reason_note' => $note])];
         }
 
         $stamps = match ($next) {
@@ -175,6 +200,7 @@ class OccurrenceService
             'from' => $current->value,
             'to' => $next->value,
             'reopened' => $current === OccurrenceStatus::RESOLVED && $next === OccurrenceStatus::IN_PROGRESS,
+            ...$closing,
         ]);
     }
 

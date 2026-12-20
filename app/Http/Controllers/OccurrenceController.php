@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OccurrenceCloseReason;
 use App\Http\Requests\FilterOccurrenceRequest;
 use App\Http\Requests\StoreOccurrenceEventRequest;
 use App\Http\Requests\UpdateOccurrenceRequest;
@@ -29,7 +30,11 @@ class OccurrenceController extends Controller
 
         // meta.counts: the inbox tabs, with the other filters applied (#53).
         return OccurrenceResource::collection($this->occurrenceService->getAllOccurrences($filters))
-            ->additional(['meta' => ['counts' => $this->occurrenceService->countsByStatus($filters)]]);
+            ->additional(['meta' => [
+                'counts' => $this->occurrenceService->countsByStatus($filters),
+                // Reasons for a direct close (#74).
+                'close_reasons' => OccurrenceCloseReason::options(),
+            ]]);
     }
 
     public function updateStatus(UpdateOccurrenceRequest $request, Occurrence $occurrence): OccurrenceResource

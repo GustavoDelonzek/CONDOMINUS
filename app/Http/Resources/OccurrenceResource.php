@@ -33,6 +33,11 @@ class OccurrenceResource extends JsonResource
                 fn ($status) => $status->value,
                 $this->resource->statusEnum()->allowedTransitions(),
             ),
+            // Those of allowed_transitions that need close_reason (#74).
+            'transitions_requiring_reason' => array_map(
+                fn ($status) => $status->value,
+                $this->resource->statusEnum()->transitionsRequiringReason(),
+            ),
             // Last public reply, kept for the current inbox; the history is
             // in GET /occurrences/{id}/events (#39).
             'admin_response' => $this->admin_response,
