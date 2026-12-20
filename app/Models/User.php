@@ -114,7 +114,7 @@ class User extends Authenticatable implements JWTSubject
     /**
      * The name this condominium gave to the person (memberships.display_name,
      * #15), or the person's own. With several links there, the one of the
-     * unit wins, then the oldest.
+     * unit wins, then the oldest (id breaks ties, so the choice is stable).
      */
     public function displayNameIn(?string $condominiumId, ?string $unitId = null): ?string
     {
@@ -125,7 +125,7 @@ class User extends Authenticatable implements JWTSubject
         $named = $this->memberships
             ->where('condominium_id', $condominiumId)
             ->whereNotNull('display_name')
-            ->sortBy('created_at');
+            ->sortBy([['created_at', 'asc'], ['id', 'asc']]);
 
         $membership = ($unitId !== null ? $named->firstWhere('unit_id', $unitId) : null) ?? $named->first();
 

@@ -89,6 +89,25 @@ it('prefers the link of the unit of the record', function () {
         ->assertJsonPath('data.0.user.full_name', 'Ana da unidade');
 });
 
+it('picks the same link every time when two were created together', function () {
+    $user = User::factory()->create(['full_name' => 'Nome Global']);
+    $condo = Condominium::factory()->create();
+    $at = now()->startOfSecond();
+
+    foreach (['ffffffff-0000-4000-8000-000000000000' => 'Bia do 202', '00000000-0000-4000-8000-000000000000' => 'Bia do 101'] as $id => $name) {
+        Membership::factory()->create([
+            'id' => $id,
+            'user_id' => $user->id,
+            'condominium_id' => $condo->id,
+            'unit_id' => Unit::factory()->create(['condominium_id' => $condo->id])->id,
+            'display_name' => $name,
+            'created_at' => $at,
+        ]);
+    }
+
+    expect($user->fresh()->displayNameIn($condo->id))->toBe('Bia do 101');
+});
+
 it('shows the condominium name in the answers to an edit', function () {
     $client = actingAsSyndic($this->condoB);
     $occurrence = Occurrence::where('condominium_id', $this->condoB->id)->firstOrFail();
