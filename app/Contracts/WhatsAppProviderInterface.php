@@ -17,6 +17,12 @@ interface WhatsAppProviderInterface
     public function extractPayloadData(array $payload): ?array;
 
     /**
+     * The connection state in a connection event of the webhook ("open",
+     * "connecting", "close"), or null when the payload is not one (#47).
+     */
+    public function extractConnectionState(array $payload): ?string;
+
+    /**
      * Send a text message and return the provider's message id.
      *
      * Throws when the message was not accepted (HTTP error or connection
@@ -34,6 +40,10 @@ interface WhatsAppProviderInterface
 
     public function createInstance(string $instance): array;
 
+    /**
+     * The instance's connection state ("open" when connected). Throws when
+     * the provider cannot be reached.
+     */
     public function getConnectionState(string $instance): string;
 
     public function getQrCode(string $instance): ?string;

@@ -12,9 +12,28 @@ class WhatsAppService
 {
     protected $whatsappProvider;
 
-    public function __construct(WhatsAppProviderInterface $whatsappProvider)
-    {
+    public function __construct(
+        WhatsAppProviderInterface $whatsappProvider,
+        private readonly WhatsAppConnectionMonitor $connectionMonitor,
+    ) {
         $this->whatsappProvider = $whatsappProvider;
+    }
+
+    /**
+     * Record the state of a connection event (CONNECTION_UPDATE, #47).
+     * False when the payload is not one.
+     */
+    public function handleConnectionUpdate(array $payload, WhatsappInstance $instance): bool
+    {
+        $state = $this->whatsappProvider->extractConnectionState($payload);
+
+        if ($state === null) {
+            return false;
+        }
+
+        $this->connectionMonitor->record($instance, $state);
+
+        return true;
     }
 
     public function handleIncomingWebhook(array $payload, WhatsappInstance $instance): bool

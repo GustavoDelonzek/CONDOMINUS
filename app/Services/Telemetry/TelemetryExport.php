@@ -1,0 +1,247 @@
+<?php
+
+namespace App\Services\Telemetry;
+
+use App\Bot\ConversationOutcome;
+use App\Models\BotConversation;
+use App\Models\TelemetrySessionLabel;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+/**
+ * Bot telemetry of the evaluation (#48) as two CSV files: one row per
+ * conversation, and one per participant and task.
+ *
+ * A participant is a person in a condominium (as bot_conversations keys
+ * them) and appears only as a pseudonym: an HMAC of the condominium and
+ * user ids keyed by config('telemetry.export_salt'), and the test session
+ * label ("P01") the researcher set with telemetry:label, if any. The files
+ * carry no phone, name, message text or internal id: only enum values,
+ * counts, times and the pseudonym.
+ *
+ * Only ended conversations are exported: an open one has no outcome yet
+ * (run bot:expire-conversations first to close the idle ones). Rows
+ * without a flow are time spent in the menu: they are in the conversation
+ * file as task "menu" and left out of the per-task file.
+ *
+ * The "conversation" and "attempt" numbers are relative to the export:
+ * they count only the conversations inside the filters (--from, --to,
+ * --labelled), so the same conversation may get other numbers in an
+ * export with other filters.
+ */
+class TelemetryExport
+{
+    public const CONVERSATION_COLUMNS = [
+        'participant', 'session_label', 'conversation', 'task', 'attempt',
+        'started_at', 'ended_at', 'outcome', 'resident_messages', 'invalid_inputs',
+        'duration_seconds', 'active_seconds',
+    ];
+
+    public const TASK_COLUMNS = [
+        'participant', 'session_label', 'task', 'attempts',
+        'completed', 'refused', 'cancelled', 'abandoned', 'handoff', 'error',
+        'success_rate', 'resident_messages', 'invalid_inputs',
+        'duration_seconds_mean', 'completed_duration_seconds_mean',
+    ];
+
+    private const MENU = 'menu';
+
+    private string $salt;
+
+    /** Whether the salt was drawn for this export (none configured). */
+    public readonly bool $randomSalt;
+
+    public function __construct(?string $salt = null)
+    {
+        $salt ??= (string) config('telemetry.export_salt');
+        $this->randomSalt = $salt === '';
+        $this->salt = $this->randomSalt ? Str::random(40) : $salt;
+    }
+
+    /**
+     * Write both files and return what was written.
+     *
+     * @return array{conversations_file: string, tasks_file: string, conversations: int, participants: int, open_skipped: int}
+     */
+    public function export(?string $condominiumId, ?CarbonImmutable $from, ?CarbonImmutable $to, bool $labelledOnly = false, ?CarbonImmutable $now = null): array
+    {
+        $rows = $this->conversationRows($condominiumId, $from, $to, $labelledOnly);
+
+        $directory = trim((string) config('telemetry.export_directory'), '/');
+        $stamp = ($now ?? CarbonImmutable::now())->utc()->format('Ymd-His');
+        $conversationsFile = "{$directory}/telemetry-{$stamp}-conversations.csv";
+        $tasksFile = "{$directory}/telemetry-{$stamp}-tasks.csv";
+
+        $disk = Storage::disk('local');
+        $disk->put($conversationsFile, $this->csv(self::CONVERSATION_COLUMNS, $rows));
+        $disk->put($tasksFile, $this->csv(self::TASK_COLUMNS, $this->taskRows($rows)));
+
+        return [
+            'conversations_file' => $disk->path($conversationsFile),
+            'tasks_file' => $disk->path($tasksFile),
+            'conversations' => $rows->count(),
+            'participants' => $rows->pluck('participant')->unique()->count(),
+            'open_skipped' => $this->openCount($condominiumId, $from, $to, $labelledOnly),
+        ];
+    }
+
+    /** Open conversations in the filters, which the export leaves out. */
+    private function openCount(?string $condominiumId, ?CarbonImmutable $from, ?CarbonImmutable $to, bool $labelledOnly): int
+    {
+        $open = $this->scope($condominiumId, $from, $to)->whereNull('ended_at');
+        if (! $labelledOnly) {
+            return $open->count();
+        }
+
+        $labels = $this->labels($condominiumId);
+
+        return $open->get(['condominium_id', 'user_id'])
+            ->filter(fn (BotConversation $c) => $labels->has($this->key($c->condominium_id, $c->user_id)))
+            ->count();
+    }
+
+    /**
+     * Session labels keyed by participant.
+     *
+     * @return Collection<string, string>
+     */
+    private function labels(?string $condominiumId): Collection
+    {
+        return TelemetrySessionLabel::query()
+            ->when($condominiumId, fn ($q) => $q->where('condominium_id', $condominiumId))
+            ->get(['condominium_id', 'user_id', 'label'])
+            ->mapWithKeys(fn (TelemetrySessionLabel $l) => [$this->key($l->condominium_id, $l->user_id) => $l->label]);
+    }
+
+    /**
+     * One row per ended conversation, oldest first, numbered in that order
+     * (numbers relative to this export's filters).
+     *
+     * @return Collection<int, array<string, int|string>>
+     */
+    public function conversationRows(?string $condominiumId, ?CarbonImmutable $from, ?CarbonImmutable $to, bool $labelledOnly = false): Collection
+    {
+        $labels = $this->labels($condominiumId);
+
+        $conversations = $this->scope($condominiumId, $from, $to)
+            ->whereNotNull('ended_at')
+            ->with('condominium:id,timezone')
+            ->orderBy('started_at')
+            ->orderBy('id')
+            ->get(['id', 'condominium_id', 'user_id', 'flow', 'outcome', 'message_count', 'invalid_input_count', 'started_at', 'last_activity_at', 'ended_at']);
+
+        $attempts = [];
+        $number = 0;
+
+        return $conversations
+            ->filter(fn (BotConversation $c) => ! $labelledOnly || $labels->has($this->key($c->condominium_id, $c->user_id)))
+            ->map(function (BotConversation $c) use ($labels, &$attempts, &$number) {
+                $key = $this->key($c->condominium_id, $c->user_id);
+                $task = $c->flow?->value ?? self::MENU;
+                $attempts[$key][$task] = ($attempts[$key][$task] ?? 0) + 1;
+                $timezone = $c->condominium?->timezone ?? 'America/Sao_Paulo';
+
+                return [
+                    'participant' => $this->pseudonym($key),
+                    'session_label' => $labels->get($key, ''),
+                    'conversation' => ++$number,
+                    'task' => $task,
+                    'attempt' => $attempts[$key][$task],
+                    'started_at' => $c->started_at->setTimezone($timezone)->toIso8601String(),
+                    'ended_at' => $c->ended_at->setTimezone($timezone)->toIso8601String(),
+                    'outcome' => $c->outcome->value,
+                    'resident_messages' => $c->message_count,
+                    'invalid_inputs' => $c->invalid_input_count,
+                    'duration_seconds' => $this->seconds($c->started_at, $c->ended_at),
+                    'active_seconds' => $this->seconds($c->started_at, $c->last_activity_at),
+                ];
+            })
+            ->values();
+    }
+
+    /**
+     * One row per participant and task (conversations with a flow).
+     *
+     * @param  Collection<int, array<string, int|string>>  $rows
+     * @return Collection<int, array<string, int|string>>
+     */
+    public function taskRows(Collection $rows): Collection
+    {
+        return $rows
+            ->where('task', '!=', self::MENU)
+            ->groupBy(fn (array $row) => $row['participant'].'|'.$row['task'])
+            ->map(function (Collection $group) {
+                $first = $group->first();
+                $attempts = $group->count();
+                $completed = $group->where('outcome', ConversationOutcome::COMPLETED->value);
+
+                $row = [
+                    'participant' => $first['participant'],
+                    'session_label' => $first['session_label'],
+                    'task' => $first['task'],
+                    'attempts' => $attempts,
+                ];
+                foreach (ConversationOutcome::cases() as $outcome) {
+                    $row[$outcome->value] = $group->where('outcome', $outcome->value)->count();
+                }
+
+                return $row + [
+                    'success_rate' => number_format($completed->count() / $attempts, 2, '.', ''),
+                    'resident_messages' => $group->sum('resident_messages'),
+                    'invalid_inputs' => $group->sum('invalid_inputs'),
+                    'duration_seconds_mean' => (int) round($group->avg('duration_seconds')),
+                    'completed_duration_seconds_mean' => $completed->isEmpty() ? '' : (int) round($completed->avg('duration_seconds')),
+                ];
+            })
+            ->sortBy([['session_label', 'asc'], ['participant', 'asc'], ['task', 'asc']])
+            ->values();
+    }
+
+    /**
+     * Conversations started in [from, to] in the condominium (all when null).
+     * The bounds go in UTC: the query binding drops the offset, so a moment
+     * in the condominium's zone would be read as UTC.
+     */
+    private function scope(?string $condominiumId, ?CarbonImmutable $from, ?CarbonImmutable $to)
+    {
+        return BotConversation::query()
+            ->when($condominiumId, fn ($q) => $q->where('condominium_id', $condominiumId))
+            ->when($from, fn ($q) => $q->where('started_at', '>=', $from->utc()))
+            ->when($to, fn ($q) => $q->where('started_at', '<=', $to->utc()));
+    }
+
+    private function key(string $condominiumId, string $userId): string
+    {
+        return $condominiumId.'|'.$userId;
+    }
+
+    private function pseudonym(string $key): string
+    {
+        return 'u_'.substr(hash_hmac('sha256', $key, $this->salt), 0, 12);
+    }
+
+    private function seconds(CarbonImmutable $from, CarbonImmutable $to): int
+    {
+        return max(0, $to->getTimestamp() - $from->getTimestamp());
+    }
+
+    /**
+     * @param  list<string>  $columns
+     * @param  Collection<int, array<string, int|string>>  $rows
+     */
+    private function csv(array $columns, Collection $rows): string
+    {
+        $handle = fopen('php://temp', 'r+');
+        fputcsv($handle, $columns, escape: '');
+        foreach ($rows as $row) {
+            fputcsv($handle, array_map(fn (string $column) => $row[$column], $columns), escape: '');
+        }
+        rewind($handle);
+        $csv = stream_get_contents($handle);
+        fclose($handle);
+
+        return $csv;
+    }
+}

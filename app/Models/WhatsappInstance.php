@@ -20,12 +20,32 @@ class WhatsappInstance extends Model
         'status',
         'phone_number_connected',
         'webhook_secret_hash',
+        'status_checked_at',
+        'disconnected_at',
+        'disconnect_alerted_at',
     ];
+
+    /** The provider's state of a working connection (Evolution: "open"). */
+    public const CONNECTED = 'open';
 
     protected $hidden = [
         'instance_token',
         'webhook_secret_hash',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'status_checked_at' => 'immutable_datetime',
+            'disconnected_at' => 'immutable_datetime',
+            'disconnect_alerted_at' => 'immutable_datetime',
+        ];
+    }
+
+    public function isConnected(): bool
+    {
+        return $this->status === self::CONNECTED;
+    }
 
     /**
      * Create a new webhook secret, keep only its hash and return the secret

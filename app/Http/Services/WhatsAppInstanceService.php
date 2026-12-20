@@ -10,6 +10,7 @@ use App\Models\Membership;
 use App\Models\MessageLog;
 use App\Models\User;
 use App\Models\WhatsappInstance;
+use App\Services\WhatsApp\WhatsAppConnectionMonitor;
 use App\Support\Phone;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Cache;
@@ -19,7 +20,8 @@ use Throwable;
 class WhatsAppInstanceService
 {
     public function __construct(
-        private readonly WhatsAppProviderInterface $whatsapp
+        private readonly WhatsAppProviderInterface $whatsapp,
+        private readonly WhatsAppConnectionMonitor $connectionMonitor,
     ) {}
 
     public function getStatus(Membership $membership): array
@@ -30,10 +32,12 @@ class WhatsAppInstanceService
             return ['status' => 'not_configured', 'phone_number_connected' => null];
         }
 
-        $state = $this->whatsapp->getConnectionState($instance->instance_id);
-
-        if ($state !== $instance->status) {
-            $instance->update(['status' => $state]);
+        // Through the monitor, so a drop seen here is alerted too (#47).
+        // When the provider cannot be reached, show the last state stored.
+        try {
+            $this->connectionMonitor->record($instance, $this->whatsapp->getConnectionState($instance->instance_id));
+        } catch (Throwable $e) {
+            report($e);
         }
 
         return [
@@ -68,9 +72,13 @@ class WhatsAppInstanceService
             $this->configureWebhook($instance);
         }
 
-        $state = $this->whatsapp->getConnectionState($instance->instance_id);
-        if ($state !== $instance->status) {
-            $instance->update(['status' => $state]);
+        // When the provider cannot say, ask for the QR code as before.
+        try {
+            $state = $this->whatsapp->getConnectionState($instance->instance_id);
+            $this->connectionMonitor->record($instance, $state);
+        } catch (Throwable $e) {
+            report($e);
+            $state = null;
         }
 
         $qrcode = $state === 'open' ? null : $this->whatsapp->getQrCode($instance->instance_id);

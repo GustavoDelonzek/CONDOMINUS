@@ -68,6 +68,30 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
     }
 
     /**
+     * Evolution sends "connection.update" with data.state "open",
+     * "connecting" or "close" (and data.statusReason) (#47).
+     */
+    public function extractConnectionState(array $payload): ?string
+    {
+        $event = strtolower(str_replace('_', '.', (string) data_get($payload, 'event')));
+        $state = data_get($payload, 'data.state');
+
+        if ($event !== 'connection.update' || ! is_string($state) || trim($state) === '') {
+            return null;
+        }
+
+        return self::normalizeState($state);
+    }
+
+    /** "open", "connecting" or "close"; anything else is not connected. */
+    private static function normalizeState(mixed $state): string
+    {
+        $state = is_string($state) ? strtolower(trim($state)) : '';
+
+        return in_array($state, ['open', 'connecting', 'close'], true) ? $state : 'close';
+    }
+
+    /**
      * The message inside the wrappers WhatsApp puts around some of them:
      * disappearing messages, view once, documents with a caption.
      */
@@ -222,10 +246,20 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
         $url = config('whatsapp.evolution.url');
         $apiKey = config('whatsapp.evolution.key');
 
+        // Short timeouts: the health check (#47) asks every instance in turn.
         $response = Http::withHeaders(['apikey' => $apiKey])
+            ->connectTimeout(5)
+            ->timeout(10)
             ->get("{$url}/instance/connectionState/{$instance}");
 
-        return data_get($response->json(), 'instance.state', 'close');
+        // Only a missing instance is "close". An error of the API (wrong key,
+        // 5xx, proxy during a restart) says nothing about the session: it
+        // throws, and the health check keeps the last state known.
+        if ($response->status() !== 404) {
+            $response->throw();
+        }
+
+        return self::normalizeState(data_get($response->json(), 'instance.state'));
     }
 
     public function getQrCode(string $instance): ?string
@@ -273,7 +307,8 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
                 'enabled' => true,
                 // Evolution 2.3.7 sends these headers with every event (#8).
                 'headers' => (object) $headers,
-                'events' => ['MESSAGES_UPSERT'],
+                // CONNECTION_UPDATE: the drop is known at once (#47).
+                'events' => ['MESSAGES_UPSERT', 'CONNECTION_UPDATE'],
             ],
         ])->throw();
     }

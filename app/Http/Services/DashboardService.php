@@ -246,18 +246,24 @@ class DashboardService
 
     /**
      * The last state of the connection stored for the instance, without
-     * asking the provider: it is refreshed whenever the panel opens the
-     * WhatsApp screen (GET /whatsapp/instance). "open" is connected.
+     * asking the provider: the CONNECTION_UPDATE webhook, the whatsapp:health
+     * command (every 5 minutes) and the WhatsApp screen keep it (#47).
+     * "open" is connected. disconnected_since: when a connected instance
+     * went down, null while connected (and for one that never connected).
+     * checked_at: when the state was last received or asked.
      *
-     * @return array{status: string, connected: bool}
+     * @return array{status: string, connected: bool, disconnected_since: ?string, checked_at: ?string}
      */
     private function whatsapp(string $condominiumId): array
     {
-        $status = WhatsappInstance::where('condominium_id', $condominiumId)->value('status');
+        $instance = WhatsappInstance::where('condominium_id', $condominiumId)
+            ->first(['status', 'status_checked_at', 'disconnected_at']);
 
         return [
-            'status' => $status ?? 'not_configured',
-            'connected' => $status === 'open',
+            'status' => $instance?->status ?? 'not_configured',
+            'connected' => $instance?->isConnected() ?? false,
+            'disconnected_since' => $instance?->disconnected_at?->toJSON(),
+            'checked_at' => $instance?->status_checked_at?->toJSON(),
         ];
     }
 

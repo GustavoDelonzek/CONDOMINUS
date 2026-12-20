@@ -103,6 +103,42 @@ Se as portas 5432/6379 do host estiverem ocupadas, defina `DB_HOST_PORT` /
 não versionado). Dentro da rede do compose os serviços continuam acessíveis
 como `db:5432` e `redis:6379`.
 
+### Deploy num banco com dados antigos
+
+A migration `2026_12_19_000009_guard_reservation_overlaps_and_lifecycle`
+torna início, fim e status das reservas obrigatórios e impede reservas
+sobrepostas na mesma área (`pending`, `confirmed` e `blocked`). Num banco com
+reservas antigas que violem isso, o `migrate` aborta. **Antes do primeiro
+`migrate` nesse banco**, faça o backup (veja "Backup do banco") e rode:
+
+```bash
+# só lista; não altera nada (sai com erro se houver problema)
+docker compose exec -T app php artisan reservations:check-integrity
+
+# resolve numa transação: em cada sobreposição a reserva mais antiga
+# (created_at) fica, as outras viram `canceled` com motivo do sistema;
+# reservas sem status também viram `canceled`
+docker compose exec -T app php artisan reservations:check-integrity --fix
+
+docker compose exec -T app php artisan migrate
+```
+
+Rode o check, o `--fix` e o `migrate` com a aplicação, a fila e o bot parados
+(ou com `php artisan down`): uma reserva criada entre o `--fix` e o `migrate`
+ainda pode abortar a migration.
+
+Reservas com início/fim nulos, fim antes do início ou status desconhecido não
+têm correção automática: o comando as lista e sai com erro até serem
+corrigidas à mão. Depois de corrigir, rode `reservations:check-integrity` de
+novo (com `--fix` se preciso) até ele sair sem erro, e só então o `migrate`:
+uma reserva corrigida pode passar a se sobrepor a outra.
+
+Cada cancelamento feito pelo `--fix` fica registrado no motivo da reserva e no
+log da aplicação. A regra ignora o status: uma reserva já confirmada pelo
+síndico é cancelada se outra mais antiga (mesmo pendente) ocupar o horário, e
+o morador não é avisado. Depois do `--fix`, avise os moradores das reservas
+listadas como canceladas.
+
 ### Dados de demonstração
 
 `php artisan db:seed` cria o condomínio "Residencial Aurora" (blocos, unidades,
@@ -110,6 +146,10 @@ como `db:5432` e `redis:6379`.
 por exemplo `qa.syndic@teste.com`, `qa.company_admin@teste.com`,
 `qa.resident@teste.com`, `qa.multi@teste.com` (dois condomínios) e
 `qa.superadmin@teste.com`. Veja `database/seeders/DatabaseSeeder.php`.
+
+Para as sessões com usuários há um condomínio de demonstração separado
+(`php artisan db:seed --class=DemoSeeder`); o roteiro completo do ambiente de
+teste está em [`TESTE-USUARIOS.md`](TESTE-USUARIOS.md).
 
 ## Testes
 
@@ -135,7 +175,9 @@ arquivos sem relação com a mudança).
 
 ## Backup do banco
 
-Os dumps ficam em `backup/` (ignorada pelo git). Os comandos abaixo usam os
+Os dumps ficam em `backup/` (ignorada pelo git). O jeito mais simples é usar
+os scripts `scripts/db-backup.sh [rótulo]` e `scripts/db-restore.sh ARQUIVO`
+(veja `TESTE-USUARIOS.md`). Os comandos abaixo usam os
 valores padrão (`-U root -d condominus`); ajuste se `DB_USERNAME` /
 `DB_DATABASE` mudarem.
 
