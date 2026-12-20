@@ -134,14 +134,23 @@ normal há algumas semanas (número novo tem mais chance de bloqueio).
      'App\Models\WhatsappInstance::all(["condominium_id","instance_id","status"])->each(fn ($i) => print("$i->condominium_id $i->instance_id $i->status\n"));'
    ```
 
+   A terceira coluna da Evolution é o número real do chip: não cole essa
+   saída em issues nem a deixe aparecer em prints ou gravações do ensaio.
+
    Remova da Evolution toda instância que **não** é a do condomínio do
    teste (troque `condo-<id>` pelo nome listado; o id é um UUID):
 
    ```bash
    KEY="$(grep '^AUTHENTICATION_API_KEY=' .env.evolution | cut -d= -f2-)"
-   curl -s -X DELETE http://127.0.0.1:8080/instance/logout/condo-<id> -H "apikey: $KEY"  # desconecta, se conectada
+   curl -s -X DELETE http://127.0.0.1:8080/instance/logout/condo-<id> -H "apikey: $KEY"  # se não estiver conectada, devolve erro: ignore e siga para o delete
    curl -s -X DELETE http://127.0.0.1:8080/instance/delete/condo-<id> -H "apikey: $KEY"
    ```
+
+   A linha de outro condomínio no banco pode ficar: ela não atrapalha o
+   teste. Só não espere que aquele condomínio reconecte pelo painel, porque
+   o painel não recria na Evolution uma instância que o banco já conhece. O
+   estado que vale para decidir é o da Evolution; o `status` do banco pode
+   estar defasado (ex.: `connecting` na Evolution e `close` no banco).
 
    No celular do chip, confira em Dispositivos conectados que sobrou no
    máximo um aparelho "Evolution"/navegador; desconecte os demais.
