@@ -53,6 +53,13 @@ class OccurrenceResource extends JsonResource
             'rating_comment' => $this->rating_comment,
             'rated_at' => $this->rated_at,
             'unit_id' => $this->unit_id,
+            // Where it comes from, ready to show: "Bloco A - 101", or
+            // "Portaria" for a porter's occurrence, which has no unit (#90).
+            'location_label' => $this->when(
+                $this->resource->relationLoaded('unit'),
+                fn () => $this->resource->locationLabel(),
+            ),
+            // Null for a porter's occurrence (#90).
             'unit' => $this->whenLoaded('unit', fn () => [
                 'id' => $this->unit->id,
                 'number' => $this->unit->number,

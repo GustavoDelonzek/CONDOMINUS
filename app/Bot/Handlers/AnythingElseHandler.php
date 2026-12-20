@@ -20,7 +20,7 @@ class AnythingElseHandler implements StateHandler
         $answer = $input->normalized();
 
         if (in_array($answer, ['sim', 's', 'yes'], true)) {
-            return Transition::reply(Messages::MENU)->to(BotState::MENU);
+            return Transition::reply(Messages::menu($conversation))->to(BotState::MENU);
         }
 
         if (in_array($answer, ['nao', 'n', 'no'], true)) {

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Bot\BotFlow;
 use App\Bot\BotState;
 use App\Bot\ConversationOutcome;
+use App\Http\Enums\EnumRoleUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -202,6 +203,26 @@ class BotConversation extends Model
         }
 
         $this->close(ConversationOutcome::CANCELLED);
+    }
+
+    /**
+     * A porter's conversation (#90): no unit, and an active porter link
+     * here. A unit always wins: someone who is resident and porter in the
+     * same condominium talks as the resident of the unit (the one the
+     * conversation started with, or the one chosen).
+     */
+    public function isPorter(): bool
+    {
+        if ($this->unit_id !== null) {
+            return false;
+        }
+
+        return Membership::where('user_id', $this->user_id)
+            ->where('condominium_id', $this->condominium_id)
+            ->where('role', EnumRoleUser::PORTER->value)
+            ->where('is_active', true)
+            ->whereNull('unit_disputed_at')
+            ->exists();
     }
 
     public function condominium(): BelongsTo

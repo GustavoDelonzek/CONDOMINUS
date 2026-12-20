@@ -81,7 +81,8 @@ docker compose exec -T app php artisan db:seed --class=DemoSeeder
 
 Cria o "Residencial Jardim das Palmeiras" (fuso `America/Sao_Paulo`): blocos
 A e B com 16 unidades, Salão de Festas, Churrasqueira e Quadra com períodos
-fixos, a síndica de demonstração, 10 moradores fictícios e um histórico de
+fixos, a síndica de demonstração, 10 moradores fictícios, 1 porteiro fictício
+(Rogério, `+55 11 90000-0111`, sem login no painel) e um histórico de
 ocorrências (com timeline) e reservas em todos os status, para o painel e o
 resumo terem conteúdo.
 
@@ -118,6 +119,20 @@ resumo terem conteúdo.
   (Moradores → Novo, ou importação CSV), com o telefone real dele, numa
   unidade livre. No primeiro contato o bot pede a confirmação da unidade e
   mostra o aviso de privacidade.
+- **Escopo do porteiro (#90):** usa só o bot, sem unidade e sem painel.
+  Pode registrar ocorrência (de portaria ou área comum; no painel aparece
+  "Portaria" no lugar da unidade e o síndico é avisado como nas demais), ver
+  as próprias ocorrências em "Meus pedidos" e falar com o síndico. Não faz
+  reserva: o menu dele não mostra a opção, e pedir uma responde "A reserva é
+  feita pelos moradores". Quem é morador e porteiro no mesmo condomínio fala
+  com o bot como morador da unidade.
+- **Passo opcional "Porteiro":** se um participante fizer o papel de
+  porteiro, cadastre-o no painel (Moradores → Novo, papel Porteiro, sem
+  unidade) com o telefone real dele. No primeiro contato o bot confirma o
+  cadastro como "Portaria" e mostra o aviso de privacidade; depois o menu
+  tem 1 Ocorrência, 2 Meus pedidos e 3 Falar com o síndico. Rotule-o para a
+  telemetria como os demais. O porteiro do seed tem telefone fictício e não
+  recebe mensagens.
 - `php artisan db:seed` (sem `--class`) continua criando só os dados de
   desenvolvimento e QA; os dois podem conviver no mesmo banco.
 

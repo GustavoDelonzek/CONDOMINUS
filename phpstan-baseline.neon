@@ -889,19 +889,7 @@ parameters:
 			path: app/Http/Services/DashboardService.php
 
 		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$block\.$#'
-			identifier: property.notFound
-			count: 1
-			path: app/Http/Services/OccurrenceService.php
-
-		-
 			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$id\.$#'
-			identifier: property.notFound
-			count: 2
-			path: app/Http/Services/OccurrenceService.php
-
-		-
-			message: '#^Access to an undefined property Illuminate\\Database\\Eloquent\\Model\:\:\$number\.$#'
 			identifier: property.notFound
 			count: 2
 			path: app/Http/Services/OccurrenceService.php

@@ -2,6 +2,8 @@
 
 namespace App\Bot;
 
+use App\Models\BotConversation;
+
 /**
  * Texts repeated across handlers.
  */
@@ -18,6 +20,28 @@ final class Messages
     ];
 
     public const MENU = "*Bot Condominus*\nOlá! Como posso te ajudar hoje?\n\n1 - Registrar Ocorrência\n2 - Fazer Reserva\n3 - Meus Pedidos\n4 - Falar com o Síndico\n\n_A qualquer momento: *voltar* volta um passo, *menu* cancela e volta ao início, *síndico* deixa uma mensagem para o síndico._";
+
+    /**
+     * The porter's menu (#90): no reservation, numbered with no gaps.
+     */
+    public const PORTER_MENU_OPTIONS = ['Registrar Ocorrência', 'Meus Pedidos', 'Falar com o Síndico'];
+
+    public const PORTER_MENU_ALIASES = [
+        0 => ['ocorrencia', 'registrar'],
+        1 => ['pedidos', 'meus pedidos', 'protocolo', 'consultar', 'acompanhar'],
+        2 => ['atendente', 'sindico'],
+    ];
+
+    public const PORTER_MENU = "*Bot Condominus*\nOlá! Como posso te ajudar hoje?\n\n1 - Registrar Ocorrência\n2 - Meus Pedidos\n3 - Falar com o Síndico\n\n_A qualquer momento: *voltar* volta um passo, *menu* cancela e volta ao início, *síndico* deixa uma mensagem para o síndico._";
+
+    /** A porter asking for a reservation (#90). */
+    public const RESERVATION_RESIDENTS_ONLY = 'A reserva é feita pelos moradores.';
+
+    /** The menu of this conversation: the porter's, or the resident's. */
+    public static function menu(BotConversation $conversation): string
+    {
+        return $conversation->isPorter() ? self::PORTER_MENU : self::MENU;
+    }
 
     public const ANYTHING_ELSE = 'Posso te ajudar com mais alguma coisa? (Sim/Não)';
 

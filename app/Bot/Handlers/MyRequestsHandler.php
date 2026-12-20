@@ -88,6 +88,8 @@ class MyRequestsHandler implements StateHandler
 
     private const CHOOSE_HINT = 'Responda com o número de um pedido para ver o andamento, adicionar informação ou cancelar uma reserva. Também pode digitar um protocolo (ex.: OC-42 ou RS-17).';
 
+    private const PORTER_CHOOSE_HINT = 'Responda com o número de uma ocorrência para ver o andamento ou adicionar informação. Também pode digitar o protocolo (ex.: OC-42).';
+
     public function __construct(
         private readonly OccurrenceService $occurrences,
         private readonly ReservationLifecycleService $lifecycle,
@@ -138,10 +140,13 @@ class MyRequestsHandler implements StateHandler
             ->limit(self::MAX_OCCURRENCES)
             ->get();
 
+        // A porter does not book (#90): no reservations part.
+        $porter = $conversation->isPorter();
+
         // Upcoming: not over yet, any status but blocks (which have no resident).
         // Pending and confirmed first: denied or canceled ones never push
         // an active reservation out of the list.
-        $reservations = $this->own($conversation, Reservation::query())
+        $reservations = $porter ? collect() : $this->own($conversation, Reservation::query())
             ->where('status', '!=', ReservationStatus::BLOCKED->value)
             ->where('end_time', '>', now())
             ->orderByRaw('CASE WHEN status IN (?, ?) THEN 0 ELSE 1 END', [ReservationStatus::PENDING->value, ReservationStatus::CONFIRMED->value])
@@ -163,22 +168,27 @@ class MyRequestsHandler implements StateHandler
             $lines[] = 'Nenhuma ocorrência registrada.';
         }
 
-        $lines[] = '';
-        $lines[] = '*Próximas reservas*';
+        if (! $porter) {
+            $lines[] = '';
+            $lines[] = '*Próximas reservas*';
 
-        foreach ($reservations as $reservation) {
-            $items[] = ['kind' => ProtocolNumber::RESERVATION, 'id' => $reservation->id];
-            $lines[] = count($items)." - {$reservation->protocol} · {$this->areaName($reservation)}";
-            $lines[] = '     '.$this->period($reservation, $context, withYear: false).' · '.$reservation->statusEnum()->label();
-        }
-        if ($reservations->isEmpty()) {
-            $lines[] = 'Nenhuma reserva futura.';
+            foreach ($reservations as $reservation) {
+                $items[] = ['kind' => ProtocolNumber::RESERVATION, 'id' => $reservation->id];
+                $lines[] = count($items)." - {$reservation->protocol} · {$this->areaName($reservation)}";
+                $lines[] = '     '.$this->period($reservation, $context, withYear: false).' · '.$reservation->statusEnum()->label();
+            }
+            if ($reservations->isEmpty()) {
+                $lines[] = 'Nenhuma reserva futura.';
+            }
         }
 
         $lines[] = '';
-        $lines[] = $items === []
-            ? 'Para consultar um pedido antigo, digite o protocolo (ex.: RS-17). Para voltar, digite *menu*.'
-            : self::CHOOSE_HINT;
+        $lines[] = match (true) {
+            $porter && $items === [] => 'Para consultar uma ocorrência antiga, digite o protocolo (ex.: OC-42). Para voltar, digite *menu*.',
+            $porter => self::PORTER_CHOOSE_HINT,
+            $items === [] => 'Para consultar um pedido antigo, digite o protocolo (ex.: RS-17). Para voltar, digite *menu*.',
+            default => self::CHOOSE_HINT,
+        };
 
         return Transition::reply(implode("\n", $lines))->to(BotState::MY_REQUESTS, ['items' => $items]);
     }
@@ -279,7 +289,7 @@ class MyRequestsHandler implements StateHandler
         if ($request instanceof Occurrence) {
             // Here "cancelar" means what it means anywhere else: back to the menu.
             if ($input->normalized() === 'cancelar') {
-                return Transition::reply(Messages::CANCELLED, Messages::MENU)
+                return Transition::reply(Messages::CANCELLED, Messages::menu($conversation))
                     ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
             }
 

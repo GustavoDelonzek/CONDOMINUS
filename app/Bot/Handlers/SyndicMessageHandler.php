@@ -72,7 +72,7 @@ class SyndicMessageHandler implements StateHandler
     {
         return match (Options::pick($input, self::CONFIRM_OPTIONS, self::CONFIRM_ALIASES)) {
             0 => $this->register($conversation, $data),
-            1 => Transition::reply(Messages::CANCELLED, Messages::MENU)
+            1 => Transition::reply(Messages::CANCELLED, Messages::menu($conversation))
                 ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU),
             default => Transition::reply('Responda *1* para enviar ou *2* para cancelar.')->invalid(),
         };

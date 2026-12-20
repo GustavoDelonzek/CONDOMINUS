@@ -627,19 +627,13 @@ class OccurrenceService
     /** $body is the resident's text, quoted; or, with $quote false, a line of the bot's. */
     private static function syndicText(string $heading, Occurrence $occurrence, string $body, bool $quote = true): string
     {
-        $unit = $occurrence->unit()->with('block')->first();
-        $unitLabel = match (true) {
-            $unit === null => '—',
-            $unit->block !== null => "{$unit->block->name} - {$unit->number}",
-            default => "Unidade {$unit->number}",
-        };
-
         $excerpt = Str::limit(Str::squish($body), self::SYNDIC_EXCERPT, '…');
 
         return implode("\n", [
             "*{$heading} {$occurrence->protocol}*",
             "Assunto: {$occurrence->category->label()}",
-            "Unidade: {$unitLabel}",
+            // A porter's occurrence has no unit (#90): where it comes from instead.
+            ($occurrence->unit_id === null ? 'Local: ' : 'Unidade: ').$occurrence->locationLabel(),
             $quote ? "\"{$excerpt}\"" : $body,
             '',
             'Responda pelo painel.',

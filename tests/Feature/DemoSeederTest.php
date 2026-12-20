@@ -51,6 +51,15 @@ it('seeds a demonstration condominium with history for the panel', function () {
     // Fictitious phones only, in the +55 11 90000-01xx range.
     $residents->each(fn (Membership $m) => expect($m->user->phone_number)->toMatch('/^\+55119000001\d\d$/'));
 
+    // One porter (#90): no unit, no panel login, fictitious phone.
+    $porter = Membership::where('condominium_id', $condo->id)->where('role', 'porter')->with('user')->sole();
+    expect($porter)
+        ->unit_id->toBeNull()
+        ->is_active->toBeTrue()
+        ->and($porter->user->phone_number)->toBe(DemoSeeder::PORTER_PHONE)->toMatch('/^\+55119000001\d\d$/')
+        ->and($porter->user->email)->toBeNull()
+        ->and($porter->user->password)->toBeNull();
+
     $condo->commonAreas->each(fn (CommonArea $area) => expect(BookingRules::from($area->booking_rules)->slots[0]['label'])->not->toBe(BookingRules::WHOLE_DAY));
 
     $statuses = Occurrence::where('condominium_id', $condo->id)->pluck('status')->countBy();
