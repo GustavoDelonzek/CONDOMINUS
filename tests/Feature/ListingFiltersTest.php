@@ -269,6 +269,81 @@ test('reservation period is the day of the reservation in the condominium time z
         ->assertJsonPath('meta.total', 2);
 });
 
+test('reservation overlap keeps a block of several days on the day in the middle', function () {
+    $tz = 'America/Sao_Paulo';
+    $block = reservationIn($this->condo, [
+        'status' => 'blocked',
+        'start_time' => CarbonImmutable::parse('2026-05-09 08:00', $tz),
+        'end_time' => CarbonImmutable::parse('2026-05-12 18:00', $tz),
+    ]);
+    $sameDay = reservationIn($this->condo, [
+        'start_time' => CarbonImmutable::parse('2026-05-10 23:00', $tz),
+        'end_time' => CarbonImmutable::parse('2026-05-11 01:00', $tz),
+    ]);
+    // Ends at 00:00 of 10/05: does not reach that day.
+    reservationIn($this->condo, [
+        'start_time' => CarbonImmutable::parse('2026-05-09 22:00', $tz),
+        'end_time' => CarbonImmutable::parse('2026-05-10 00:00', $tz),
+    ]);
+    // Starts at 00:00 of 11/05.
+    reservationIn($this->condo, [
+        'start_time' => CarbonImmutable::parse('2026-05-11 00:00', $tz),
+        'end_time' => CarbonImmutable::parse('2026-05-11 02:00', $tz),
+    ]);
+
+    $response = $this->client
+        ->getJson('/api/v1/reservations?overlaps_from=2026-05-10&overlaps_to=2026-05-10')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 2)
+        ->assertJsonPath('meta.counts.blocked', 1);
+
+    expect(listedIds($response))->toBe(collect([$block->id, $sameDay->id])->sort()->values()->all());
+
+    // The day filter by start alone still leaves the block out.
+    $this->client->getJson('/api/v1/reservations?date_from=2026-05-10&date_to=2026-05-10')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.id', $sameDay->id);
+
+    // Each bound works alone.
+    $this->client->getJson('/api/v1/reservations?overlaps_from=2026-05-12')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.id', $block->id);
+
+    $this->client->getJson('/api/v1/reservations?overlaps_to=2026-05-09')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 2);
+});
+
+test('reservation overlap does not leak another condominium and rejects an inverted period', function () {
+    $tz = 'America/Sao_Paulo';
+    $mine = reservationIn($this->condo, [
+        'status' => 'blocked',
+        'start_time' => CarbonImmutable::parse('2026-05-09 08:00', $tz),
+        'end_time' => CarbonImmutable::parse('2026-05-12 18:00', $tz),
+    ]);
+    reservationIn($this->other, [
+        'status' => 'blocked',
+        'start_time' => CarbonImmutable::parse('2026-05-09 08:00', $tz),
+        'end_time' => CarbonImmutable::parse('2026-05-12 18:00', $tz),
+    ]);
+
+    $this->client->getJson('/api/v1/reservations?overlaps_from=2026-05-10&overlaps_to=2026-05-10')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 1)
+        ->assertJsonPath('data.0.id', $mine->id)
+        ->assertJsonPath('meta.counts.blocked', 1);
+
+    $this->client->getJson('/api/v1/reservations?overlaps_from=2026-05-10&overlaps_to=2026-05-09')
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('overlaps_to');
+
+    $this->client->getJson('/api/v1/reservations?overlaps_from=&overlaps_to=')
+        ->assertOk()
+        ->assertJsonPath('meta.total', 1);
+});
+
 test('reservation search accepts the protocol with or without prefix', function (string $search) {
     reservationIn($this->condo, ['unit_id' => Unit::factory()->create(['condominium_id' => $this->condo->id, 'number' => '101'])->id]);
     $second = reservationIn($this->condo, ['unit_id' => Unit::factory()->create(['condominium_id' => $this->condo->id, 'number' => '102'])->id]);

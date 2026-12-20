@@ -22,7 +22,7 @@ final class ListingFilters
             return;
         }
 
-        $timezone = Condominium::whereKey($condominiumId)->value('timezone') ?? 'America/Sao_Paulo';
+        $timezone = self::timezone($condominiumId);
 
         if ($from) {
             $query->where($column, '>=', CarbonImmutable::createFromFormat('!Y-m-d', $from, $timezone));
@@ -31,6 +31,34 @@ final class ListingFilters
         if ($to) {
             $query->where($column, '<', CarbonImmutable::createFromFormat('!Y-m-d', $to, $timezone)->addDay());
         }
+    }
+
+    /**
+     * Keep the rows whose $start..$end period touches the days from..to
+     * (Y-m-d, both inclusive, condominium time zone): a block from 09/05 to
+     * 12/05 is kept for 10/05 (FRONT#16). The end is exclusive, so a period
+     * that ends at 00:00 does not reach that day.
+     */
+    public static function overlapping(Builder $query, string $start, string $end, string $condominiumId, ?string $from, ?string $to): void
+    {
+        if (! $from && ! $to) {
+            return;
+        }
+
+        $timezone = self::timezone($condominiumId);
+
+        if ($from) {
+            $query->where($end, '>', CarbonImmutable::createFromFormat('!Y-m-d', $from, $timezone));
+        }
+
+        if ($to) {
+            $query->where($start, '<', CarbonImmutable::createFromFormat('!Y-m-d', $to, $timezone)->addDay());
+        }
+    }
+
+    private static function timezone(string $condominiumId): string
+    {
+        return Condominium::whereKey($condominiumId)->value('timezone') ?? 'America/Sao_Paulo';
     }
 
     /**

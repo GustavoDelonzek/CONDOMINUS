@@ -81,6 +81,7 @@ class ReservationService
         }
 
         ListingFilters::period($query, 'start_time', $condominiumId, data_get($filters, 'date_from'), data_get($filters, 'date_to'));
+        ListingFilters::overlapping($query, 'start_time', 'end_time', $condominiumId, data_get($filters, 'overlaps_from'), data_get($filters, 'overlaps_to'));
 
         if (($search = trim((string) data_get($filters, 'search'))) !== '') {
             $number = ListingFilters::protocolNumber($search, ProtocolNumber::RESERVATION);
