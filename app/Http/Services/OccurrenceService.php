@@ -8,6 +8,8 @@ use App\Enums\OccurrenceCategory;
 use App\Enums\OccurrenceCloseReason;
 use App\Enums\OccurrenceEventType;
 use App\Enums\OccurrenceStatus;
+use App\Exceptions\ApiErrorCode;
+use App\Exceptions\CodedUnprocessableEntityHttpException;
 use App\Http\Enums\EnumRoleUser;
 use App\Jobs\SendOccurrenceNotification;
 use App\Jobs\SendWhatsAppMessages;
@@ -174,7 +176,8 @@ class OccurrenceService
         $current = $occurrence->statusEnum();
 
         if (! $current->canTransitionTo($next)) {
-            throw new UnprocessableEntityHttpException(
+            throw new CodedUnprocessableEntityHttpException(
+                ApiErrorCode::INVALID_STATUS_TRANSITION,
                 "Invalid status transition from \"{$current->value}\" to \"{$next->value}\"."
             );
         }
@@ -269,7 +272,7 @@ class OccurrenceService
             $this->lock($occurrence);
 
             if ($occurrence->statusEnum() === OccurrenceStatus::CLOSED) {
-                throw new UnprocessableEntityHttpException('The occurrence is closed and no longer accepts information.');
+                throw new CodedUnprocessableEntityHttpException(ApiErrorCode::OCCURRENCE_CLOSED, 'The occurrence is closed and no longer accepts information.');
             }
 
             return $occurrence->events()->create([
@@ -390,7 +393,7 @@ class OccurrenceService
     private function assertAcceptsReplies(bool $closed): void
     {
         if ($closed) {
-            throw new UnprocessableEntityHttpException('The occurrence is closed and no longer accepts public replies.');
+            throw new CodedUnprocessableEntityHttpException(ApiErrorCode::OCCURRENCE_CLOSED, 'The occurrence is closed and no longer accepts public replies.');
         }
     }
 

@@ -2,11 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Exceptions\ApiErrorCode;
+use App\Exceptions\CodedAccessDeniedHttpException;
 use App\Http\Enums\EnumRoleUser;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 /**
  * Restricts a route to the given membership roles. Must run after
@@ -32,7 +33,7 @@ class RequireRole
         }
 
         if (! $membership || ! in_array($membership->role, $roles, true)) {
-            throw new AccessDeniedHttpException('Insufficient role.');
+            throw new CodedAccessDeniedHttpException(ApiErrorCode::ROLE_INSUFFICIENT, 'Insufficient role.');
         }
 
         return $next($request);

@@ -2,10 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Exceptions\ApiErrorCode;
+use App\Exceptions\CodedAccessDeniedHttpException;
+use App\Exceptions\CodedNotFoundHttpException;
 use App\Http\Enums\EnumRoleUser;
 use App\Models\Membership;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class CheckMembership
 {
@@ -16,7 +18,7 @@ class CheckMembership
         $condoId = $request->header('X-Condo-Id');
 
         if (! $condoId || ! Str::isUuid($condoId)) {
-            abort(404, 'Missing X-Condo-Id header');
+            throw new CodedNotFoundHttpException(ApiErrorCode::CONDOMINIUM_HEADER_MISSING, 'Missing X-Condo-Id header');
         }
 
         $user = $request->user();
@@ -31,7 +33,7 @@ class CheckMembership
 
         if (! $membership) {
             if (! $user->is_super_admin) {
-                throw new AccessDeniedHttpException('Invalid membership.');
+                throw new CodedAccessDeniedHttpException(ApiErrorCode::MEMBERSHIP_INVALID, 'Invalid membership.');
             }
 
             $membership = new Membership([
