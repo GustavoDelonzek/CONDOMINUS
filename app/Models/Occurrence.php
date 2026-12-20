@@ -98,6 +98,11 @@ class Occurrence extends Model
             'first_response_at' => 'datetime',
             'resolved_at' => 'datetime',
             'closed_at' => 'datetime',
+            // Rating of the service (#29), written by the bot only.
+            'rating_requested_at' => 'datetime',
+            'resolution_confirmed' => 'boolean',
+            'rating' => 'integer',
+            'rated_at' => 'datetime',
         ];
     }
 

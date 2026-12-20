@@ -81,6 +81,7 @@ class DashboardService
                     'resolved_in_period' => $occurrences['resolved_in_period'],
                     'median_first_response_seconds' => $occurrences['median_first_response_seconds'],
                     'responded_in_period' => $occurrences['responded_in_period'],
+                    'rating' => $occurrences['rating'],
                 ],
                 'reservations' => [
                     'pending' => $pendingReservations,
@@ -111,7 +112,12 @@ class DashboardService
      * Resolved in the period: resolved_at in the period, also when it was
      * closed after; one closed without being resolved does not count.
      *
-     * @return array<string, int|null>
+     * Rating of the service (#29), by when it happened: questions sent
+     * (requested), scores given (count), of which 4 or 5 (satisfied: CSAT
+     * = satisfied / count) and their mean. The response rate is count /
+     * requested, roughly: a score may come in the period after its question.
+     *
+     * @return array<string, mixed>
      */
     private function occurrenceNumbers(string $condominiumId, CarbonImmutable $from): array
     {
@@ -124,13 +130,21 @@ class DashboardService
                  count(*) filter (where status in (?, ?) and resolved_at >= ?) as resolved_in_period,
                  count(*) filter (where first_response_at >= ?) as responded_in_period,
                  percentile_cont(0.5) within group (order by extract(epoch from first_response_at - created_at))
-                     filter (where first_response_at >= ?) as median_first_response_seconds',
+                     filter (where first_response_at >= ?) as median_first_response_seconds,
+                 count(*) filter (where rating_requested_at >= ?) as rating_requested,
+                 count(*) filter (where rated_at >= ?) as rating_count,
+                 count(*) filter (where rated_at >= ? and rating >= 4) as rating_satisfied,
+                 avg(rating) filter (where rated_at >= ?) as rating_average',
                 [
                     OccurrenceStatus::OPEN->value,
                     OccurrenceStatus::IN_PROGRESS->value,
                     OccurrenceStatus::OPEN->value,
                     OccurrenceStatus::RESOLVED->value,
                     OccurrenceStatus::CLOSED->value,
+                    $from,
+                    $from,
+                    $from,
+                    $from,
                     $from,
                     $from,
                     $from,
@@ -148,6 +162,12 @@ class DashboardService
             'median_first_response_seconds' => $row->median_first_response_seconds === null
                 ? null
                 : (int) round((float) $row->median_first_response_seconds),
+            'rating' => [
+                'requested' => (int) $row->rating_requested,
+                'count' => (int) $row->rating_count,
+                'satisfied' => (int) $row->rating_satisfied,
+                'average' => $row->rating_average === null ? null : round((float) $row->rating_average, 2),
+            ],
         ];
     }
 

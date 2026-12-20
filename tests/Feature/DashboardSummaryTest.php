@@ -117,6 +117,7 @@ test('an empty condominium has zeros, no median and empty lists', function () {
                         'resolved_in_period' => 0,
                         'median_first_response_seconds' => null,
                         'responded_in_period' => 0,
+                        'rating' => ['requested' => 0, 'count' => 0, 'satisfied' => 0, 'average' => null],
                     ],
                     'reservations' => ['pending' => 0],
                     'bot' => ['conversations' => 0, 'completed' => 0, 'messages_received' => 0],

@@ -18,6 +18,7 @@ use App\Models\OccurrenceEvent;
 use App\Models\OccurrenceMedia;
 use App\Models\User;
 use App\Models\WhatsappInstance;
+use App\Services\Occurrences\OccurrenceRating;
 use App\Services\WhatsApp\OutgoingMessage;
 use App\Support\ListingFilters;
 use App\Support\ProtocolNumber;
@@ -36,6 +37,8 @@ class OccurrenceService
 {
     /** Characters of the description repeated in the message to the syndic. */
     private const SYNDIC_EXCERPT = 200;
+
+    public function __construct(private readonly OccurrenceRating $rating) {}
 
     public function getAllOccurrences(array $filters): LengthAwarePaginator
     {
@@ -166,7 +169,7 @@ class OccurrenceService
      *
      * @throws ValidationException a direct close without its reason
      */
-    public function transition(Occurrence $occurrence, OccurrenceStatus $next, ?User $actor = null, ?OccurrenceCloseReason $reason = null, ?string $note = null): OccurrenceEvent
+    public function transition(Occurrence $occurrence, OccurrenceStatus $next, ?User $actor = null, ?OccurrenceCloseReason $reason = null, ?string $note = null, ?OccurrenceActor $actorType = null): OccurrenceEvent
     {
         $current = $occurrence->statusEnum();
 
@@ -207,7 +210,7 @@ class OccurrenceService
             'to' => $next->value,
             'reopened' => $current === OccurrenceStatus::RESOLVED && $next === OccurrenceStatus::IN_PROGRESS,
             ...$closing,
-        ]);
+        ], actorType: $actorType);
     }
 
     /**
@@ -276,6 +279,29 @@ class OccurrenceService
                 'actor_user_id' => $occurrence->user_id,
                 'body' => trim($body),
             ]);
+        });
+    }
+
+    /**
+     * The resident answered "não" to "Seu problema foi resolvido?" (#29):
+     * a resolved occurrence goes back to in_progress, credited to the
+     * resident, and the answer is kept. Returns the status_changed event,
+     * or null when it was no longer resolved (the syndic moved it in the
+     * meantime): only the answer is kept then.
+     */
+    public function reopenByResident(Occurrence $occurrence): ?OccurrenceEvent
+    {
+        return DB::transaction(function () use ($occurrence) {
+            $this->lock($occurrence);
+            $occurrence->forceFill(['resolution_confirmed' => false])->save();
+
+            if ($occurrence->statusEnum() !== OccurrenceStatus::RESOLVED) {
+                return null;
+            }
+
+            $resident = User::find($occurrence->user_id);
+
+            return $this->transition($occurrence, OccurrenceStatus::IN_PROGRESS, $resident, actorType: OccurrenceActor::RESIDENT);
         });
     }
 
@@ -358,12 +384,12 @@ class OccurrenceService
         }
     }
 
-    private function record(Occurrence $occurrence, OccurrenceEventType $type, ?User $actor, ?string $body = null, array $payload = []): OccurrenceEvent
+    private function record(Occurrence $occurrence, OccurrenceEventType $type, ?User $actor, ?string $body = null, array $payload = [], ?OccurrenceActor $actorType = null): OccurrenceEvent
     {
         return $occurrence->events()->create([
             'condominium_id' => $occurrence->condominium_id,
             'type' => $type,
-            'actor_type' => $actor ? OccurrenceActor::SYNDIC : OccurrenceActor::SYSTEM,
+            'actor_type' => $actorType ?? ($actor ? OccurrenceActor::SYNDIC : OccurrenceActor::SYSTEM),
             'actor_user_id' => $actor?->id,
             'body' => $body,
             // Left out when empty: [] would be stored as a JSON array.
@@ -465,6 +491,13 @@ class OccurrenceService
         $reopened = collect($triggers)->contains(fn (OccurrenceEvent $event) => data_get($event->payload, 'reopened') === true);
         $text = self::notificationText($occurrence, $answer, $reopened);
 
+        // Just resolved: the message also asks whether it was (#29), when the bot can take the answer.
+        $resolved = collect($triggers)->contains(fn (OccurrenceEvent $event) => data_get($event->payload, 'to') === OccurrenceStatus::RESOLVED->value);
+        $asksRating = $resolved && $this->rating->canAsk($occurrence);
+        if ($asksRating) {
+            $text .= "\n\n".OccurrenceRating::QUESTION;
+        }
+
         // The JID seen on WhatsApp if known; else the number without "+".
         $to = $user->wa_jid ?? ltrim($user->phone_number, '+');
         $message = OutgoingMessage::logged($occurrence->condominium_id, $user->id, $to, $text);
@@ -483,7 +516,7 @@ class OccurrenceService
             return;
         }
 
-        SendOccurrenceNotification::dispatch($instanceName, $message, $occurrence->id, $triggerIds)
+        SendOccurrenceNotification::dispatch($instanceName, $message, $occurrence->id, $triggerIds, $asksRating)
             ->onQueue('notifications');
     }
 
@@ -578,7 +611,21 @@ class OccurrenceService
         return self::syndicText('Nova informação na ocorrência', $occurrence, $info);
     }
 
-    private static function syndicText(string $heading, Occurrence $occurrence, string $body): string
+    /**
+     * *Ocorrência reaberta pelo morador OC-42*
+     * Assunto: Vazamento
+     * Unidade: Bloco A - 101
+     * O morador respondeu que o problema não foi resolvido.
+     *
+     * Responda pelo painel.
+     */
+    public static function reopenedByResidentText(Occurrence $occurrence): string
+    {
+        return self::syndicText('Ocorrência reaberta pelo morador', $occurrence, 'O morador respondeu que o problema não foi resolvido.', quote: false);
+    }
+
+    /** $body is the resident's text, quoted; or, with $quote false, a line of the bot's. */
+    private static function syndicText(string $heading, Occurrence $occurrence, string $body, bool $quote = true): string
     {
         $unit = $occurrence->unit()->with('block')->first();
         $unitLabel = match (true) {
@@ -593,7 +640,7 @@ class OccurrenceService
             "*{$heading} {$occurrence->protocol}*",
             "Assunto: {$occurrence->category->label()}",
             "Unidade: {$unitLabel}",
-            "\"{$excerpt}\"",
+            $quote ? "\"{$excerpt}\"" : $body,
             '',
             'Responda pelo painel.',
         ]);

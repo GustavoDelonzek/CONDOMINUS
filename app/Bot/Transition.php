@@ -31,6 +31,15 @@ final class Transition
     /** The task of the conversation opened in continueIn, if it starts one. */
     public ?BotFlow $continueFlow = null;
 
+    /** Data of the conversation opened in continueIn. */
+    public ?array $continueData = null;
+
+    /**
+     * The message is not an answer to the step (#29): the conversation is
+     * let go of and the message handled as the first of a new one.
+     */
+    public bool $letGo = false;
+
     /** The message did not fit the step (#48: invalid_input_count). */
     public bool $invalid = false;
 
@@ -87,13 +96,24 @@ final class Transition
         return $this;
     }
 
-    public function end(ConversationOutcome $outcome, ?BotState $continueIn = null, ?BotFlow $continueFlow = null): self
+    /** @param array<string, mixed>|null $continueData */
+    public function end(ConversationOutcome $outcome, ?BotState $continueIn = null, ?BotFlow $continueFlow = null, ?array $continueData = null): self
     {
         $this->outcome = $outcome;
         $this->continueIn = $continueIn;
         $this->continueFlow = $continueFlow;
+        $this->continueData = $continueData;
 
         return $this;
+    }
+
+    /** See $letGo. */
+    public static function letGo(): self
+    {
+        $transition = new self;
+        $transition->letGo = true;
+
+        return $transition;
     }
 
     public function invalid(): self

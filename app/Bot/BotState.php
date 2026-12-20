@@ -47,4 +47,27 @@ enum BotState: string
     case SYNDIC_MESSAGE = 'syndic_message';
     case SYNDIC_CONFIRM = 'syndic_confirm';
     case ANYTHING_ELSE = 'anything_else';
+    /**
+     * Rating of the service (#29), opened by the bot when the syndic
+     * resolves an occurrence: "Seu problema foi resolvido? 1-Sim 2-Não".
+     * Waits 24 hours; anything else is not an answer, and the message
+     * goes on as if the question had not been asked.
+     */
+    case RATING_RESOLVED = 'rating_resolved';
+    /** The score, 1 to 5, after "sim". Anything else lets go, as above. */
+    case RATING_SCORE = 'rating_score';
+    /** Optional comment after a low score, or "pular". */
+    case RATING_COMMENT = 'rating_comment';
+    /** After "não" (reopened): what is still missing, or "pular". */
+    case RATING_REOPEN_REASON = 'rating_reopen_reason';
+
+    /**
+     * Steps that wait for one answer to a question the bot asked on its
+     * own: any other message is not an answer, global commands included,
+     * and goes on as the first message of a new conversation.
+     */
+    public function letsGoOfOtherMessages(): bool
+    {
+        return in_array($this, [self::RATING_RESOLVED, self::RATING_SCORE], true);
+    }
 }
