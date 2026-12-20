@@ -57,6 +57,8 @@ class AuthService
 
         $user = auth('api')->setToken($token)->user();
 
+        // The old token is already blacklisted at this point, so a deleted
+        // user ends with no valid token at all.
         if (! $user) {
             throw new AuthenticationException;
         }
