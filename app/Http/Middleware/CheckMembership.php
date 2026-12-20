@@ -18,7 +18,7 @@ class CheckMembership
         $condoId = $request->header('X-Condo-Id');
 
         if (! $condoId || ! Str::isUuid($condoId)) {
-            throw new CodedNotFoundHttpException(ApiErrorCode::CONDOMINIUM_HEADER_MISSING, 'Missing X-Condo-Id header');
+            throw new CodedNotFoundHttpException(ApiErrorCode::CONDOMINIUM_HEADER_INVALID, 'Missing X-Condo-Id header');
         }
 
         $user = $request->user();

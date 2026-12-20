@@ -24,7 +24,7 @@ final class ApiErrorCode
     public const DENIAL_REASON_REQUIRED = 'DENIAL_REASON_REQUIRED';
 
     /** The X-Condo-Id header is missing or not a UUID. */
-    public const CONDOMINIUM_HEADER_MISSING = 'CONDOMINIUM_HEADER_MISSING';
+    public const CONDOMINIUM_HEADER_INVALID = 'CONDOMINIUM_HEADER_INVALID';
 
     /** The user has no active link to the condominium. */
     public const MEMBERSHIP_INVALID = 'MEMBERSHIP_INVALID';

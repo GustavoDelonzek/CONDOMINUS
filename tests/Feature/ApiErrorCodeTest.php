@@ -4,11 +4,15 @@ use App\Enums\ReservationStatus;
 use App\Exceptions\ApiErrorCode;
 use App\Exceptions\CodedUnprocessableEntityHttpException;
 use App\Http\Enums\EnumRoleUser;
+use App\Http\Services\OccurrenceService;
+use App\Models\CommonArea;
 use App\Models\Condominium;
 use App\Models\Membership;
 use App\Models\Occurrence;
 use App\Models\Reservation;
+use App\Models\Unit;
 use App\Models\User;
+use App\Services\Reservations\BookingRuleViolation;
 use App\Services\Reservations\ReservationLifecycleService;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -44,6 +48,18 @@ describe('specific codes', function () {
             ->assertJsonPath('message', 'The occurrence is closed and no longer accepts public replies.');
     });
 
+    it('codes information from the resident on a closed occurrence', function () {
+        $occurrence = Occurrence::factory()->create(['condominium_id' => $this->condo->id, 'status' => 'closed']);
+
+        try {
+            app(OccurrenceService::class)->addResidentInfo($occurrence, 'Mais uma coisa.');
+            $this->fail('Accepted information on a closed occurrence.');
+        } catch (UnprocessableEntityHttpException $e) {
+            expect($e)->toBeInstanceOf(CodedUnprocessableEntityHttpException::class)
+                ->and($e->errorCode())->toBe(ApiErrorCode::OCCURRENCE_CLOSED);
+        }
+    });
+
     it('codes an invalid status transition of a reservation', function () {
         $reservation = Reservation::factory()->create(['condominium_id' => $this->condo->id, 'status' => 'canceled']);
 
@@ -67,7 +83,11 @@ describe('specific codes', function () {
     it('codes the condominium checks of the panel routes', function () {
         actingAsJwt($this->syndic)->withoutHeader('X-Condo-Id')->getJson('/api/v1/blocks')
             ->assertNotFound()
-            ->assertJsonPath('code', ApiErrorCode::CONDOMINIUM_HEADER_MISSING);
+            ->assertJsonPath('code', ApiErrorCode::CONDOMINIUM_HEADER_INVALID);
+
+        actingAsJwt($this->syndic, ['X-Condo-Id' => 'not-a-uuid'])->getJson('/api/v1/blocks')
+            ->assertNotFound()
+            ->assertJsonPath('code', ApiErrorCode::CONDOMINIUM_HEADER_INVALID);
 
         actingAsJwt($this->syndic, ['X-Condo-Id' => (string) Str::uuid()])->getJson('/api/v1/blocks')
             ->assertForbidden()
@@ -82,6 +102,23 @@ describe('specific codes', function () {
         actingAsJwt($resident, ['X-Condo-Id' => $this->condo->id])->getJson('/api/v1/blocks')
             ->assertForbidden()
             ->assertJsonPath('code', ApiErrorCode::ROLE_INSUFFICIENT);
+    });
+});
+
+describe('booking rules', function () {
+    it('keeps the code of a broken reservation rule', function () {
+        $area = CommonArea::factory()->inactive()->create(['condominium_id' => $this->condo->id]);
+        $unit = Unit::factory()->create(['condominium_id' => $this->condo->id]);
+
+        $this->client->postJson('/api/v1/reservations', [
+            'common_area_id' => $area->id,
+            'unit_id' => $unit->id,
+            'start_time' => now()->addDays(3)->setTime(18, 0)->toIso8601String(),
+            'end_time' => now()->addDays(3)->setTime(23, 0)->toIso8601String(),
+        ])
+            ->assertUnprocessable()
+            ->assertJsonPath('code', BookingRuleViolation::AREA_INACTIVE)
+            ->assertJsonValidationErrors('start_time');
     });
 });
 
@@ -104,6 +141,31 @@ describe('generic codes', function () {
         $this->client->getJson('/api/v1/blocks/'.Str::uuid())
             ->assertNotFound()
             ->assertJsonPath('code', ApiErrorCode::NOT_FOUND);
+    });
+
+    it('codes a generic access denial of a service', function () {
+        $foreign = CommonArea::factory()->create(['condominium_id' => Condominium::factory()->create()->id]);
+
+        $this->client->getJson("/api/v1/common-areas/{$foreign->id}")
+            ->assertForbidden()
+            ->assertJsonPath('code', ApiErrorCode::FORBIDDEN)
+            ->assertJsonPath('message', 'Access denied for this action.');
+    });
+
+    it('codes a method the route does not accept', function () {
+        $this->client->deleteJson('/api/v1/reservations')
+            ->assertStatus(405)
+            ->assertJsonPath('code', ApiErrorCode::METHOD_NOT_ALLOWED);
+    });
+
+    it('codes a throttled request', function () {
+        foreach (range(1, 5) as $attempt) {
+            $this->postJson('/api/v1/login', ['email' => 'ninguem@example.com', 'password' => 'wrong-password']);
+        }
+
+        $this->postJson('/api/v1/login', ['email' => 'ninguem@example.com', 'password' => 'wrong-password'])
+            ->assertTooManyRequests()
+            ->assertJsonPath('code', ApiErrorCode::TOO_MANY_REQUESTS);
     });
 
     it('codes a webhook call without the secret', function () {
