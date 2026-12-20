@@ -123,6 +123,20 @@ describe('booking rules of the area', function () {
             'slots' => [['label' => 'Noite', 'start' => '18h', 'end' => '23:00']],
         ]])->assertUnprocessable()->assertJsonValidationErrors('booking_rules.slots.0.start');
     });
+
+    it('saves and clears the capacity of the area', function () {
+        $this->client->patchJson("/api/v1/common-areas/{$this->area->id}", ['capacity' => 40])
+            ->assertOk()
+            ->assertJsonPath('data.capacity', 40);
+
+        $this->client->patchJson("/api/v1/common-areas/{$this->area->id}", ['capacity' => null])
+            ->assertOk()
+            ->assertJsonPath('data.capacity', null);
+
+        $this->client->patchJson("/api/v1/common-areas/{$this->area->id}", ['capacity' => 0])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('capacity');
+    });
 });
 
 describe('store', function () {

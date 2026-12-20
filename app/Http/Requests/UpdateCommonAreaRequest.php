@@ -18,6 +18,8 @@ class UpdateCommonAreaRequest extends FormRequest
     {
         return [
             'name' => 'sometimes|string|max:255',
+            // How many people the area holds; only shown in the panel (FRONT #25).
+            'capacity' => 'sometimes|nullable|integer|min:1|max:10000',
             'booking_rules' => 'sometimes|array',
             'booking_rules.opens_at' => 'sometimes|nullable|date_format:H:i',
             'booking_rules.closes_at' => 'sometimes|nullable|date_format:H:i',
