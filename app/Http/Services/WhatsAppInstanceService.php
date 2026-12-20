@@ -33,7 +33,12 @@ class WhatsAppInstanceService
         }
 
         // Through the monitor, so a drop seen here is alerted too (#47).
-        $this->connectionMonitor->record($instance, $this->whatsapp->getConnectionState($instance->instance_id));
+        // When the provider cannot be reached, show the last state stored.
+        try {
+            $this->connectionMonitor->record($instance, $this->whatsapp->getConnectionState($instance->instance_id));
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         return [
             'status' => $instance->status,
@@ -67,8 +72,14 @@ class WhatsAppInstanceService
             $this->configureWebhook($instance);
         }
 
-        $state = $this->whatsapp->getConnectionState($instance->instance_id);
-        $this->connectionMonitor->record($instance, $state);
+        // When the provider cannot say, ask for the QR code as before.
+        try {
+            $state = $this->whatsapp->getConnectionState($instance->instance_id);
+            $this->connectionMonitor->record($instance, $state);
+        } catch (Throwable $e) {
+            report($e);
+            $state = null;
+        }
 
         $qrcode = $state === 'open' ? null : $this->whatsapp->getQrCode($instance->instance_id);
 
