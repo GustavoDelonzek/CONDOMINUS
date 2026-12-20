@@ -31,6 +31,9 @@ use Throwable;
  */
 class WhatsAppConnectionMonitor
 {
+    /** Leeway for the scheduler's jitter when comparing with the alert delay. */
+    private const SLACK_SECONDS = 30;
+
     public function record(WhatsappInstance $instance, string $state): void
     {
         $state = trim($state);
@@ -63,10 +66,12 @@ class WhatsAppConnectionMonitor
                     $attributes['disconnected_at'] = $now;
                 }
 
+                // The health check runs as often as the alert waits; a run a
+                // few seconds early must not push the alert to the next one.
                 $since = $attributes['disconnected_at'] ?? $current->disconnected_at;
                 if ($since !== null
                     && $current->disconnect_alerted_at === null
-                    && $since->lessThanOrEqualTo($now->subMinutes(self::alertAfterMinutes()))) {
+                    && $since->lessThanOrEqualTo($now->subMinutes(self::alertAfterMinutes())->addSeconds(self::SLACK_SECONDS))) {
                     $attributes['disconnect_alerted_at'] = $now;
                     $notice = ['disconnected', $since];
                 }

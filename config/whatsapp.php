@@ -38,8 +38,9 @@ return [
     |
     | The syndics are e-mailed once a connected instance has been down this
     | long. WhatsApp restarts the connection on its own now and then; a drop
-    | of a few seconds is no news. whatsapp:health runs every 5 minutes, so
-    | the alert comes between this and 5 minutes more.
+    | of a few seconds is no news. whatsapp:health runs every 5 minutes and
+    | the comparison has 30 seconds of leeway for its jitter, so the alert
+    | comes between this and 5 minutes more after the drop is seen.
     |
     */
 

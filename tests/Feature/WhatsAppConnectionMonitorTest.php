@@ -10,6 +10,7 @@ use App\Services\WhatsApp\EvolutionApiProvider;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -91,6 +92,34 @@ describe('CONNECTION_UPDATE webhook', function () {
 
         expect($this->instance->fresh()->disconnected_at)->toBeNull();
         Mail::assertNothingOutgoing();
+    });
+
+    it('stores only the known states', function () {
+        postConnectionUpdate(' OPEN ')->assertOk();
+        expect($this->instance->fresh()->status)->toBe('open');
+
+        postConnectionUpdate(str_repeat('x', 300))->assertOk();
+        expect($this->instance->fresh()->status)->toBe('close');
+    });
+
+    it('does not touch the instance of another condominium', function () {
+        $other = WhatsappInstance::create([
+            'condominium_id' => Condominium::factory()->create()->id,
+            'instance_id' => 'condo-outro',
+            'instance_token' => 'token-ficticio',
+            'status' => 'open',
+        ]);
+        $other->rotateWebhookSecret();
+
+        postConnectionUpdate('close');
+        $this->travel(10)->minutes();
+        postConnectionUpdate('close');
+
+        $other = $other->fresh();
+        expect($other->status)->toBe('open')
+            ->and($other->disconnected_at)->toBeNull()
+            ->and($other->disconnect_alerted_at)->toBeNull()
+            ->and($this->instance->fresh()->disconnect_alerted_at)->not->toBeNull();
     });
 
     it('subscribes to the event when the webhook is set', function () {
@@ -261,6 +290,35 @@ describe('whatsapp:health', function () {
 
         expect($this->instance->fresh()->status)->toBe('open');
         Mail::assertNothingOutgoing();
+    });
+
+    it('alerts on the run five minutes later even if it starts a bit early', function () {
+        $this->whatsapp->connectionState = 'close';
+        $this->artisan('whatsapp:health');
+
+        $this->travel(4)->minutes();
+        $this->travel(50)->seconds();
+        $this->artisan('whatsapp:health');
+
+        Mail::assertQueued(WhatsAppDisconnected::class, 1);
+    });
+
+    it('asks Evolution and reads its answer', function () {
+        config(['whatsapp.evolution.url' => 'http://evolution.test', 'whatsapp.evolution.key' => 'key']);
+        Http::fake([
+            '*/connectionState/condo-aberta' => Http::response(['instance' => ['state' => 'open']]),
+            '*/connectionState/condo-sumida' => Http::response(['message' => 'not found'], 404),
+            '*/connectionState/condo-erro' => Http::response(['error' => 'boom'], 500),
+            '*/connectionState/condo-chave' => Http::response(['error' => 'unauthorized'], 401),
+            '*/connectionState/condo-lenta' => fn () => throw new ConnectionException('timeout'),
+        ]);
+        $evolution = new EvolutionApiProvider;
+
+        expect($evolution->getConnectionState('condo-aberta'))->toBe('open')
+            ->and($evolution->getConnectionState('condo-sumida'))->toBe('close')
+            ->and(fn () => $evolution->getConnectionState('condo-erro'))->toThrow(RequestException::class)
+            ->and(fn () => $evolution->getConnectionState('condo-chave'))->toThrow(RequestException::class)
+            ->and(fn () => $evolution->getConnectionState('condo-lenta'))->toThrow(ConnectionException::class);
     });
 
     it('runs every five minutes', function () {

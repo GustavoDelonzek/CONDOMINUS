@@ -80,7 +80,15 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
             return null;
         }
 
-        return trim($state);
+        return self::normalizeState($state);
+    }
+
+    /** "open", "connecting" or "close"; anything else is not connected. */
+    private static function normalizeState(mixed $state): string
+    {
+        $state = is_string($state) ? strtolower(trim($state)) : '';
+
+        return in_array($state, ['open', 'connecting', 'close'], true) ? $state : 'close';
     }
 
     /**
@@ -244,7 +252,14 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
             ->timeout(10)
             ->get("{$url}/instance/connectionState/{$instance}");
 
-        return data_get($response->json(), 'instance.state', 'close');
+        // Only a missing instance is "close". An error of the API (wrong key,
+        // 5xx, proxy during a restart) says nothing about the session: it
+        // throws, and the health check keeps the last state known.
+        if ($response->status() !== 404) {
+            $response->throw();
+        }
+
+        return self::normalizeState(data_get($response->json(), 'instance.state'));
     }
 
     public function getQrCode(string $instance): ?string
