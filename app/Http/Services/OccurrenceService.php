@@ -493,12 +493,10 @@ class OccurrenceService
         $reopened = collect($triggers)->contains(fn (OccurrenceEvent $event) => data_get($event->payload, 'reopened') === true);
         $text = self::notificationText($occurrence, $answer, $reopened);
 
-        // Just resolved: the message also asks whether it was (#29), when the bot can take the answer.
+        // Just resolved: once the notice is out, a second message asks whether
+        // it was (#29), only if the bot is then waiting for the answer.
         $resolved = collect($triggers)->contains(fn (OccurrenceEvent $event) => data_get($event->payload, 'to') === OccurrenceStatus::RESOLVED->value);
         $asksRating = $resolved && $this->rating->canAsk($occurrence);
-        if ($asksRating) {
-            $text .= "\n\n".OccurrenceRating::QUESTION;
-        }
 
         // The JID seen on WhatsApp if known; else the number without "+".
         $to = $user->wa_jid ?? ltrim($user->phone_number, '+');

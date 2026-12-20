@@ -52,14 +52,22 @@ class SendOccurrenceNotification extends SendWhatsAppMessages
         }
     }
 
-    /** Only after it was sent: a resident who never saw the question is not waited for. */
+    /**
+     * Only after the notice was sent, and only once the bot waits for the
+     * answer: the question goes in a message of its own, so a resident in
+     * the middle of a task never sees a question the bot would not take.
+     */
     private function awaitRating(): void
     {
         $occurrence = $this->asksRating ? Occurrence::find($this->occurrenceId) : null;
+        $to = $this->messages[0]->to;
 
-        if ($occurrence) {
-            app(OccurrenceRating::class)->open($occurrence, $this->messages[0]->to);
+        if (! $occurrence || ! app(OccurrenceRating::class)->open($occurrence, $to)) {
+            return;
         }
+
+        $question = OutgoingMessage::logged($occurrence->condominium_id, $occurrence->user_id, $to, OccurrenceRating::QUESTION);
+        SendWhatsAppMessages::dispatch($this->instance, [$question])->onQueue('notifications');
     }
 
     public function failed(?Throwable $e): void

@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Cache;
 |--------------------------------------------------------------------------
 | Rating of the service when an occurrence is resolved (#29)
 |--------------------------------------------------------------------------
-| "Seu problema foi resolvido? 1-Sim 2-Não" goes with the notice of the
+| "Seu problema foi resolvido? 1-Sim 2-Não" follows the notice of the
 | resolution; "sim" asks for a score from 1 to 5 (comment after a low
 | one), "não" reopens. Anything else goes on as if nothing was asked.
 */
@@ -92,20 +92,22 @@ function ratingSentTo(string $to): array
 }
 
 describe('the question', function () {
-    it('goes with the notice of the resolution and waits 24 hours for the answer', function () {
+    it('follows the notice of the resolution in its own message and waits 24 hours for the answer', function () {
         ratingResolve(['admin_response' => 'Cano trocado.'])->assertOk();
 
         $protocol = $this->occurrence->fresh()->protocol;
-        expect(ratingSentTo(RATING_JID))->toHaveCount(1)
-            ->and($this->whatsapp->lastText())->toBe(implode("\n", [
+        expect(array_column(ratingSentTo(RATING_JID), 'text'))->toBe([
+            implode("\n", [
                 "*Ocorrência {$protocol}* — Vazamento: água no teto",
                 'Status: *Resolvida*',
                 'Síndico: "Cano trocado."',
-                '',
+            ]),
+            implode("\n", [
                 'Seu problema foi resolvido?',
                 '1 - Sim',
                 '2 - Não',
-            ]));
+            ]),
+        ]);
 
         $conversation = BotConversation::open()->sole();
         expect($conversation->state)->toBe(BotState::RATING_RESOLVED)
