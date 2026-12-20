@@ -74,6 +74,13 @@ class OccurrenceReportService
             ? CarbonImmutable::createFromFormat('!Y-m-d', $from, $timezone)
             : $last->subDays(self::DEFAULT_DAYS - 1);
 
+        // `to` defaults to today, so a future `from` alone would invert it.
+        if ($first->gt($last)) {
+            throw ValidationException::withMessages([
+                'from' => 'A data inicial não pode ser depois da final.',
+            ]);
+        }
+
         if (self::days($first, $last) > self::MAX_DAYS) {
             throw ValidationException::withMessages([
                 'from' => 'O período pode ter no máximo '.self::MAX_DAYS.' dias.',

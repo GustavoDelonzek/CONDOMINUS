@@ -221,6 +221,29 @@ test('rating counts the questions and scores of the period', function () {
         ->assertJsonPath('data.rating', ['requested' => 4, 'count' => 3, 'satisfied' => 2, 'average' => 3.67]);
 });
 
+test('replies, resolutions and ratings after the end of a past period are left out', function () {
+    // Period 01/12 to 10/12; everything below was created in it but
+    // answered, resolved and rated on 11/12 at 00:00 (the exclusive end).
+    $created = CarbonImmutable::parse('2026-12-05 15:00:00', 'UTC');
+    $after = CarbonImmutable::parse('2026-12-11 03:00:00', 'UTC');
+    reportOccurrences($this->condo, 1, [
+        'status' => 'resolved',
+        'created_at' => $created,
+        'first_response_at' => $after,
+        'resolved_at' => $after,
+        'rating_requested_at' => $after,
+        'rating' => 5,
+        'rated_at' => $after,
+    ]);
+
+    $this->client->getJson('/api/v1/reports/occurrences?from=2026-12-01&to=2026-12-10')
+        ->assertOk()
+        ->assertJsonPath('data.opened.total', 1)
+        ->assertJsonPath('data.first_response.count', 0)
+        ->assertJsonPath('data.resolution.count', 0)
+        ->assertJsonPath('data.rating', ['requested' => 0, 'count' => 0, 'satisfied' => 0, 'average' => null]);
+});
+
 test('the period is whole days in the condominium time zone', function () {
     // 18/12 at 23:59 and 19/12 at 00:00 in São Paulo.
     reportOccurrences($this->condo, 1, ['created_at' => CarbonImmutable::parse('2026-12-19 02:59:00', 'UTC')]);
@@ -291,6 +314,7 @@ test('dates are validated', function (string $query, string $field) {
     'to before from' => ['from=2026-12-10&to=2026-12-09', 'to'],
     'longer than 366 days' => ['from=2025-01-01&to=2026-01-02', 'from'],
     'from too far back without to' => ['from=2025-01-01', 'from'],
+    'future from without to' => ['from=2027-01-10', 'from'],
 ]);
 
 test('a period of exactly 366 days is accepted', function () {
