@@ -100,6 +100,38 @@ class User extends Authenticatable implements JWTSubject
         ])->withTimestamps();
     }
 
+    /**
+     * Eager load for displayNameIn() on the `user` of a listing (#80): only
+     * the links of this condominium, so the name of another never leaks.
+     *
+     * @return array<string, \Closure>
+     */
+    public static function withMembershipsIn(string $condominiumId): array
+    {
+        return ['user.memberships' => fn ($query) => $query->where('condominium_id', $condominiumId)];
+    }
+
+    /**
+     * The name this condominium gave to the person (memberships.display_name,
+     * #15), or the person's own. With several links there, the one of the
+     * unit wins, then the oldest.
+     */
+    public function displayNameIn(?string $condominiumId, ?string $unitId = null): ?string
+    {
+        if ($condominiumId === null) {
+            return $this->full_name;
+        }
+
+        $named = $this->memberships
+            ->where('condominium_id', $condominiumId)
+            ->whereNotNull('display_name')
+            ->sortBy('created_at');
+
+        $membership = ($unitId !== null ? $named->firstWhere('unit_id', $unitId) : null) ?? $named->first();
+
+        return $membership?->display_name ?? $this->full_name;
+    }
+
     public function hasRoleInCondominium(string $role, string $condominiumId): bool
     {
         return $this->memberships()

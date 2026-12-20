@@ -8,6 +8,7 @@ use App\Http\Middleware\VerifyWhatsAppWebhook;
 use App\Models\Condominium;
 use App\Models\Membership;
 use App\Models\MessageLog;
+use App\Models\User;
 use App\Models\WhatsappInstance;
 use App\Support\Phone;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -129,7 +130,7 @@ class WhatsAppInstanceService
     public function listMessages(Membership $membership, array $filters): LengthAwarePaginator
     {
         return MessageLog::query()
-            ->with('user')
+            ->with(User::withMembershipsIn($membership->condominium_id))
             ->where('condominium_id', $membership->condominium_id)
             ->orderBy('created_at', 'desc')
             ->paginate((int) data_get($filters, 'per_page', 20));

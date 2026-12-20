@@ -58,7 +58,8 @@ class OccurrenceResource extends JsonResource
             'user_id' => $this->user_id,
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user->id,
-                'full_name' => $this->user->full_name,
+                // The name this condominium gave, never another's (#80).
+                'full_name' => $this->user->displayNameIn($this->condominium_id, $this->unit_id),
                 // Masked (#6): the full number is only in the resident's detail.
                 'phone_masked' => Phone::mask($this->user->phone_number),
                 'email' => $this->user->email,

@@ -26,7 +26,8 @@ class MessageLogResource extends JsonResource
             'phone_masked' => Phone::mask($this->phone_number),
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user->id,
-                'full_name' => $this->user->full_name,
+                // The name this condominium gave, never another's (#80).
+                'full_name' => $this->user->displayNameIn($this->condominium_id),
             ]),
             'created_at' => $this->created_at,
         ];

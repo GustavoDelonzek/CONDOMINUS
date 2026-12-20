@@ -27,9 +27,6 @@ class ReservationService
      */
     public const STATUSES = ['pending', 'confirmed', 'canceled', 'completed', 'denied', 'expired', 'blocked'];
 
-    /** Loaded for ReservationResource; latestNotification is the notice to the resident (#16). */
-    private const RELATIONS = ['commonArea', 'unit', 'user', 'latestNotification'];
-
     public function __construct(
         private readonly ReservationBookingService $booking,
         private readonly ReservationLifecycleService $lifecycle,
@@ -39,7 +36,7 @@ class ReservationService
     public function getAllReservations(array $filters): LengthAwarePaginator
     {
         $query = $this->filteredQuery($filters)
-            ->with(self::RELATIONS);
+            ->with($this->relations(data_get($filters, 'membership')->condominium_id));
 
         if ($status = data_get($filters, 'status')) {
             $query->where('status', $status);
@@ -127,7 +124,16 @@ class ReservationService
             notes: data_get($data, 'notes'),
         );
 
-        return $reservation->fresh(self::RELATIONS);
+        return $reservation->fresh($this->relations($reservation->condominium_id));
+    }
+
+    /**
+     * Loaded for ReservationResource; latestNotification is the notice to the
+     * resident (#16), the user's links give the name this condominium uses (#80).
+     */
+    private function relations(string $condominiumId): array
+    {
+        return ['commonArea', 'unit', 'latestNotification', ...User::withMembershipsIn($condominiumId)];
     }
 
     /** The resident of the unit (the landlord when no resident), if any. */
@@ -170,7 +176,7 @@ class ReservationService
             $this->notifier->statusChanged($reservation, $previous);
         }
 
-        return $reservation->fresh(self::RELATIONS);
+        return $reservation->fresh($this->relations($reservation->condominium_id));
     }
 
     /**
@@ -202,6 +208,6 @@ class ReservationService
             data_get($data, 'reason'),
         );
 
-        return $reservation->fresh(self::RELATIONS);
+        return $reservation->fresh($this->relations($reservation->condominium_id));
     }
 }

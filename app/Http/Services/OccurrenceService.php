@@ -40,7 +40,7 @@ class OccurrenceService
     public function getAllOccurrences(array $filters): LengthAwarePaginator
     {
         $query = $this->filteredQuery($filters)
-            ->with(['unit.block', 'user', 'occurrenceMedias']);
+            ->with($this->relations(data_get($filters, 'membership')->condominium_id));
 
         if ($status = data_get($filters, 'status')) {
             $query->where('status', $status);
@@ -147,7 +147,13 @@ class OccurrenceService
             $this->notifyResident($occurrence, array_values(array_filter([$statusEvent, $reply])), $reply?->body);
         }
 
-        return $occurrence->fresh(['unit.block', 'user', 'occurrenceMedias']);
+        return $occurrence->fresh($this->relations($occurrence->condominium_id));
+    }
+
+    /** Loaded for OccurrenceResource; the user's links give the name this condominium uses (#80). */
+    private function relations(string $condominiumId): array
+    {
+        return ['unit.block', 'occurrenceMedias', ...User::withMembershipsIn($condominiumId)];
     }
 
     /**
