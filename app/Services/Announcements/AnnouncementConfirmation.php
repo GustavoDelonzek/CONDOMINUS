@@ -125,8 +125,13 @@ class AnnouncementConfirmation
             return false;
         }
 
-        // A message just now: the person may be about to pick an option.
-        return $conversation->message_count === 0
-            || CarbonImmutable::parse($conversation->last_activity_at)->lte(CarbonImmutable::now()->subMinutes(self::RECENT_MINUTES));
+        // An earlier wait nobody answered gives way at once.
+        if ($conversation->getAttribute('state') === BotState::ANNOUNCEMENT && $conversation->message_count === 0) {
+            return true;
+        }
+
+        // Activity just now (a message, or the menu shown after a task ended
+        // or was cancelled): the person may be about to pick an option.
+        return CarbonImmutable::parse($conversation->last_activity_at)->lte(CarbonImmutable::now()->subMinutes(self::RECENT_MINUTES));
     }
 }

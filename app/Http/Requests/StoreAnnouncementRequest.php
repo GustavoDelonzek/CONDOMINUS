@@ -29,7 +29,8 @@ class StoreAnnouncementRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => 'required|string|max:'.self::MAX_TITLE,
+            // One line: it goes in bold (*title*) at the top of the message.
+            'title' => ['required', 'string', 'max:'.self::MAX_TITLE, 'not_regex:/[\r\n*]/'],
             'body' => 'required|string|max:'.self::MAX_BODY,
             'audience' => ['required', 'string', Rule::in([Announcement::AUDIENCE_ALL, Announcement::AUDIENCE_BLOCK])],
             // Only for audience "block": a block of this condominium.
@@ -47,6 +48,7 @@ class StoreAnnouncementRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'title.not_regex' => 'O título deve ter uma linha só, sem asteriscos.',
             'block_id.required' => 'Escolha o bloco do comunicado.',
             'block_id.exists' => 'Bloco não encontrado neste condomínio.',
         ];

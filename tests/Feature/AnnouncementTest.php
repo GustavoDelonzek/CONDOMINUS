@@ -169,6 +169,9 @@ describe('creating an announcement', function () {
         annCreate(['title' => '', 'body' => str_repeat('a', 2001), 'audience' => 'unit'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['title', 'body', 'audience']);
+        // One line in the title: it goes in bold at the top of the message.
+        annCreate(['title' => "Falta\nde água"])->assertUnprocessable()->assertJsonValidationErrors(['title']);
+        annCreate(['title' => 'Falta *urgente*'])->assertUnprocessable()->assertJsonValidationErrors(['title']);
         annCreate(['audience' => 'block'])->assertUnprocessable()->assertJsonValidationErrors(['block_id']);
         annCreate(['audience' => 'block', 'block_id' => $foreign->id])->assertUnprocessable()->assertJsonValidationErrors(['block_id']);
 
@@ -283,6 +286,19 @@ describe('listing', function () {
             ->assertOk();
         $failed = collect($detail->json('data.recipients'))->firstWhere('id', $r2->id);
         expect($failed['status'])->toBe('failed')->and($failed['error'])->toBe('send_failed');
+    });
+
+    test('a person removed since keeps the name this condominium gave', function () {
+        Queue::fake([SendAnnouncements::class]);
+        $gone = annResident('+5541977770001', membership: ['display_name' => 'Ana do 101'], user: ['full_name' => 'Nome de Outro Condomínio']);
+        $id = annCreate()->json('data.id');
+        Membership::where('user_id', $gone->id)->delete();
+
+        actingAsJwt($this->syndic, ['X-Condo-Id' => $this->condo->id])
+            ->getJson("/api/v1/announcements/{$id}")
+            ->assertOk()
+            ->assertJsonPath('data.recipients.0.full_name', 'Ana do 101')
+            ->assertJsonPath('data.recipients.0.units', []);
     });
 });
 
@@ -399,6 +415,22 @@ describe('gradual sending', function () {
         expect($this->whatsapp->lastText())->toBe(annText(asks: false))
             ->and($ana->fresh()->confirmation_requested)->toBeFalse()
             ->and($task->fresh()->isOpen())->toBeTrue();
+    });
+
+    test('the menu shown just now after a task is not taken over', function () {
+        Membership::where('user_id', $this->bia->id)->update(['is_active' => false]);
+        // As the engine leaves it after "cancelar" or a finished task: no message yet.
+        $menu = BotConversation::factory()->create([
+            'condominium_id' => $this->condo->id,
+            'user_id' => $this->ana->id,
+            'phone' => '5541977770001',
+            'state' => BotState::ANYTHING_ELSE,
+        ]);
+        $menu->forceFill(['message_count' => 0, 'last_activity_at' => now()])->save();
+
+        annStep();
+        expect($this->whatsapp->sent)->toBeEmpty()
+            ->and($menu->fresh()->isOpen())->toBeTrue();
     });
 
     test('someone who has just written in the menu is not taken over', function () {

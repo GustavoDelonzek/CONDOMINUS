@@ -50,11 +50,13 @@ class AnnouncementService
             ->with(['author', 'block', 'recipients.user', 'recipients.messageLog'])
             ->firstOrFail();
 
-        // The name and units this condominium gave each person (#15).
-        $links = Membership::query()
+        // The name and units this condominium gave each person (#15), also
+        // of someone removed since: never the name another condominium gave.
+        $links = Membership::withTrashed()
             ->where('condominium_id', $announcement->condominium_id)
             ->whereIn('user_id', $announcement->recipients->pluck('user_id'))
             ->with(['user', 'unit.block'])
+            ->orderByRaw('deleted_at IS NULL DESC')
             ->orderByDesc('is_active')
             ->get()
             ->groupBy('user_id');
@@ -62,7 +64,9 @@ class AnnouncementService
         foreach ($announcement->recipients as $recipient) {
             $own = $links->get($recipient->user_id, collect());
             $recipient->setAttribute('full_name', $own->first()?->displayName() ?? $recipient->user?->full_name);
-            $recipient->setAttribute('units', $own->where('is_active', true)->pluck('unit')->filter()->values());
+            $recipient->setAttribute('units', $own
+                ->filter(fn (Membership $link) => $link->deleted_at === null && $link->is_active)
+                ->pluck('unit')->filter()->values());
         }
 
         $announcement->setRelation('recipients', $announcement->recipients
