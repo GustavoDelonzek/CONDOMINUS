@@ -67,10 +67,19 @@ test('the value must be a boolean', function (mixed $value) {
 
     expect($this->link->fresh()->notify_new_occurrences)->toBeTrue();
 })->with([
-    'missing' => [null],
+    'null' => [null],
     'text' => ['talvez'],
     'array' => [[true]],
 ]);
+
+test('a body without the setting is rejected', function () {
+    actingAsJwt($this->syndic, ['X-Condo-Id' => $this->condo->id])
+        ->patchJson('/api/v1/memberships/'.$this->link->id, [])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('notify_new_occurrences');
+
+    expect($this->link->fresh()->notify_new_occurrences)->toBeTrue();
+});
 
 test('only the setting is changed', function () {
     actingAsJwt($this->syndic, ['X-Condo-Id' => $this->condo->id])
@@ -180,6 +189,13 @@ test('a super admin may change any syndic link', function () {
         ->assertJsonPath('data.notify_new_occurrences', false);
 
     expect($this->link->fresh()->notify_new_occurrences)->toBeFalse();
+});
+
+test('a super admin cannot change a link of a condominium other than the header\'s', function () {
+    patchNotify(User::factory()->superAdmin()->create(), Condominium::factory()->create(), $this->link, false)
+        ->assertForbidden();
+
+    expect($this->link->fresh()->notify_new_occurrences)->toBeTrue();
 });
 
 test('the setting decides whether the syndic is warned of a new occurrence', function () {
