@@ -103,6 +103,31 @@ Se as portas 5432/6379 do host estiverem ocupadas, defina `DB_HOST_PORT` /
 não versionado). Dentro da rede do compose os serviços continuam acessíveis
 como `db:5432` e `redis:6379`.
 
+### Deploy num banco com dados antigos
+
+A migration `2026_12_19_000009_guard_reservation_overlaps_and_lifecycle`
+torna início, fim e status das reservas obrigatórios e impede reservas
+sobrepostas na mesma área (`pending`, `confirmed` e `blocked`). Num banco com
+reservas antigas que violem isso, o `migrate` aborta. **Antes do primeiro
+`migrate` nesse banco**, faça o backup (veja "Backup do banco") e rode:
+
+```bash
+# só lista; não altera nada (sai com erro se houver problema)
+docker compose exec -T app php artisan reservations:check-integrity
+
+# resolve numa transação: em cada sobreposição a reserva mais antiga
+# (created_at) fica, as outras viram `canceled` com motivo do sistema;
+# reservas sem status também viram `canceled`
+docker compose exec -T app php artisan reservations:check-integrity --fix
+
+docker compose exec -T app php artisan migrate
+```
+
+Reservas com início/fim nulos, fim antes do início ou status desconhecido não
+têm correção automática: o comando as lista e sai com erro até serem
+corrigidas à mão. Cada cancelamento feito pelo `--fix` fica registrado no
+motivo da reserva e no log da aplicação.
+
 ### Dados de demonstração
 
 `php artisan db:seed` cria o condomínio "Residencial Aurora" (blocos, unidades,
