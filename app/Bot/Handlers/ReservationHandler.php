@@ -13,6 +13,7 @@ use App\Models\BotConversation;
 use App\Models\CommonArea;
 use App\Services\Reservations\BookingRuleViolation;
 use App\Services\Reservations\ReservationBookingService;
+use App\Services\Reservations\ReservationNotifier;
 use App\Services\Reservations\Slot;
 use App\Support\LocalDate;
 use App\Support\StatusLabel;
@@ -44,7 +45,10 @@ class ReservationHandler implements StateHandler
         1 => ['nao', 'n'],
     ];
 
-    public function __construct(private readonly ReservationBookingService $booking) {}
+    public function __construct(
+        private readonly ReservationBookingService $booking,
+        private readonly ReservationNotifier $notifier,
+    ) {}
 
     public function handle(BotConversation $conversation, Input $input, BotContext $context): Transition
     {
@@ -253,6 +257,11 @@ class ReservationHandler implements StateHandler
             report($e);
 
             return Transition::reply('Não consegui registrar a reserva. Tente novamente.');
+        }
+
+        if ($reservation->status === 'pending') {
+            // Sent once the engine's transaction commits (#84).
+            $this->notifier->pendingToSyndics($reservation);
         }
 
         $status = StatusLabel::reservation($reservation->status);

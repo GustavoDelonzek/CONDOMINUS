@@ -278,7 +278,11 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
         $url = config('whatsapp.evolution.url');
         $apiKey = config('whatsapp.evolution.key');
 
+        // Same short timeouts as getConnectionState(): the status screen
+        // asks for the number on every load while the state is open.
         $response = Http::withHeaders(['apikey' => $apiKey])
+            ->connectTimeout(5)
+            ->timeout(10)
             ->get("{$url}/instance/fetchInstances", ['instanceName' => $instance])
             ->throw();
 

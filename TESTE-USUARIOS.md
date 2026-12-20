@@ -29,8 +29,22 @@ docker compose exec -T app php artisan migrate
 - **Worker e scheduler são obrigatórios.** Sem o worker o bot recebe a
   mensagem e não responde; sem o scheduler as conversas não expiram (a
   telemetria fica com conversas abertas) e o alerta de queda do WhatsApp não
-  sai. Depois de mudar código ou `.env`, reinicie os dois:
-  `docker compose restart worker scheduler`.
+  sai. Depois de mudar código, `.env` ou o `docker-compose.yml`, recrie os
+  containers com `docker compose up -d` (de novo, com `--build` se o
+  `Dockerfile` mudou). **Não use `docker compose restart`**: ele reinicia o
+  container antigo e não aplica mudança de `command`, de variáveis nem de
+  imagem — no teste manual o worker continuou ouvindo só a fila `default` e
+  o bot não respondia (as respostas vão pela fila `bot`). Para recriar só os
+  dois: `docker compose up -d --force-recreate worker scheduler`.
+- **Confira o command do worker** depois de subir:
+
+  ```bash
+  docker inspect condominus-worker --format '{{join .Config.Cmd " "}}'
+  # deve conter: --queue=bot,notifications,default
+  ```
+
+  Se aparecer outra lista de filas, o container é antigo: rode
+  `docker compose up -d --force-recreate worker`.
 - **E-mail.** O alerta de queda da conexão (#47) vai por e-mail ao síndico.
   Com `MAIL_MAILER=log` ele só aparece em `storage/logs`; para recebê-lo de
   verdade, configure um SMTP no `.env`.
@@ -42,6 +56,9 @@ docker compose exec -T app php artisan migrate
   ```
 
   Use a porta da API do override, se houver (ex.: `http://localhost:8001/api`).
+  O painel também pode estar em outra porta: se a 5173 estiver ocupada, o
+  Vite sobe na próxima livre (5174, …) e o endereço certo é o que o
+  `npm run dev` imprime. Confira as portas publicadas com `docker compose ps`.
 
 ## 2. Dados de demonstração
 
@@ -97,6 +114,46 @@ Pré-requisitos: `.env.evolution` preenchido (a chave global igual a
 `EVOLUTION_API_KEY` do `.env`), `WHATSAPP_PROVIDER=evolution` e a imagem da
 Evolution fixada no `docker-compose.yml` (#22). Use o chip dedicado, já em uso
 normal há algumas semanas (número novo tem mais chance de bloqueio).
+
+0. **Remova instâncias antigas da Evolution.** Cada condomínio usa uma
+   instância `condo-<id do condomínio>`. Uma instância de um teste anterior
+   (outro condomínio, banco recriado) que ainda tenha o mesmo chip conectado
+   disputa a sessão com a nova: o log da Evolution mostra
+   `conflict: replaced` e as mensagens chegam à instância errada (ou a
+   nenhuma). Antes de conectar, liste as instâncias e as do banco (precisa
+   do `jq` no host):
+
+   ```bash
+   # instâncias na Evolution (nome, estado e número conectado)
+   curl -s http://127.0.0.1:8080/instance/fetchInstances \
+     -H "apikey: $(grep '^AUTHENTICATION_API_KEY=' .env.evolution | cut -d= -f2-)" \
+     | jq -r '.[] | [.name, .connectionStatus, (.ownerJid // "-")] | @tsv'
+
+   # instâncias que o banco conhece (a do condomínio do teste deve estar aqui)
+   docker compose exec -T app php artisan tinker --execute \
+     'App\Models\WhatsappInstance::all(["condominium_id","instance_id","status"])->each(fn ($i) => print("$i->condominium_id $i->instance_id $i->status\n"));'
+   ```
+
+   A terceira coluna da Evolution é o número real do chip: não cole essa
+   saída em issues nem a deixe aparecer em prints ou gravações do ensaio.
+
+   Remova da Evolution toda instância que **não** é a do condomínio do
+   teste (troque `condo-<id>` pelo nome listado; o id é um UUID):
+
+   ```bash
+   KEY="$(grep '^AUTHENTICATION_API_KEY=' .env.evolution | cut -d= -f2-)"
+   curl -s -X DELETE http://127.0.0.1:8080/instance/logout/condo-<id> -H "apikey: $KEY"  # se não estiver conectada, devolve erro: ignore e siga para o delete
+   curl -s -X DELETE http://127.0.0.1:8080/instance/delete/condo-<id> -H "apikey: $KEY"
+   ```
+
+   A linha de outro condomínio no banco pode ficar: ela não atrapalha o
+   teste. Só não espere que aquele condomínio reconecte pelo painel, porque
+   o painel não recria na Evolution uma instância que o banco já conhece. O
+   estado que vale para decidir é o da Evolution; o `status` do banco pode
+   estar defasado (ex.: `connecting` na Evolution e `close` no banco).
+
+   No celular do chip, confira em Dispositivos conectados que sobrou no
+   máximo um aparelho "Evolution"/navegador; desconecte os demais.
 
 1. Entre no painel como síndico do condomínio de demonstração e abra a tela
    do WhatsApp.
@@ -179,6 +236,10 @@ scripts/db-restore.sh backup/condominus_….dump         # pede confirmação; -
 - [ ] TCLE assinado pelo participante (#33).
 - [ ] `docker compose ps`: app, nginx, worker, scheduler, db, redis e
       evolution_api rodando.
+- [ ] Containers recriados com `docker compose up -d` (não `restart`) e o
+      command do worker com `--queue=bot,notifications,default` (seção 1).
+- [ ] Só a instância `condo-<id>` do condomínio do teste na Evolution
+      (seção 3, passo 0).
 - [ ] `php artisan whatsapp:health` com o chip conectado; mensagem de teste
       respondida pelo bot.
 - [ ] `scripts/db-backup.sh antes-PXX`.

@@ -24,26 +24,82 @@ class WhatsAppInstanceService
         private readonly WhatsAppConnectionMonitor $connectionMonitor,
     ) {}
 
+    /**
+     * The state of the condominium's WhatsApp for the panel. "status" and
+     * "phone_number_connected" are the original contract; the rest came
+     * with FRONT #22 (#47):
+     * - state: "open", "connecting" or "close", null when not configured;
+     * - state_live: whether the provider answered now (false: the last
+     *   state known, which may be stale; the panel must not trust an "open");
+     * - state_checked_at: when the provider last told the state;
+     * - phone_number_masked: the bot's number ("+55 42 9****-9043"), asked
+     *   to the provider only while it says "open"; null otherwise.
+     */
     public function getStatus(Membership $membership): array
     {
         $instance = WhatsappInstance::where('condominium_id', $membership->condominium_id)->first();
 
         if (! $instance) {
-            return ['status' => 'not_configured', 'phone_number_connected' => null];
+            return [
+                'status' => 'not_configured',
+                'phone_number_connected' => null,
+                'state' => null,
+                'state_live' => false,
+                'state_checked_at' => null,
+                'phone_number_masked' => null,
+            ];
         }
 
         // Through the monitor, so a drop seen here is alerted too (#47).
         // When the provider cannot be reached, show the last state stored.
+        $live = false;
         try {
             $this->connectionMonitor->record($instance, $this->whatsapp->getConnectionState($instance->instance_id));
+            $live = true;
         } catch (Throwable $e) {
             report($e);
         }
 
+        $state = in_array($instance->status, ['open', 'connecting', 'close'], true) ? $instance->status : 'close';
+        // Before the response is built: a new number is stored on the way.
+        $masked = $live && $state === WhatsappInstance::CONNECTED
+            ? Phone::mask($this->connectedPhone($instance))
+            : null;
+
         return [
             'status' => $instance->status,
             'phone_number_connected' => $instance->phone_number_connected,
+            'state' => $state,
+            'state_live' => $live,
+            'state_checked_at' => $instance->status_checked_at?->toJSON(),
+            'phone_number_masked' => $masked,
         ];
+    }
+
+    /**
+     * The bot's number as the provider tells it now (E.164), kept on the
+     * instance when it changes; null when the provider does not say.
+     */
+    private function connectedPhone(WhatsappInstance $instance): ?string
+    {
+        try {
+            $jid = $this->whatsapp->getConnectedJid($instance->instance_id);
+        } catch (Throwable $e) {
+            report($e);
+
+            return null;
+        }
+
+        if ($jid === null) {
+            return null;
+        }
+
+        $phone = Phone::fromWhatsApp($jid);
+        if ($phone !== $instance->phone_number_connected) {
+            $instance->update(['phone_number_connected' => $phone]);
+        }
+
+        return $phone;
     }
 
     public function connect(Membership $membership, Condominium $condominium): array
@@ -108,19 +164,7 @@ class WhatsAppInstanceService
             return ['status' => 'not_configured', 'phone_number' => null, 'link' => null, 'text' => $text];
         }
 
-        try {
-            $jid = $this->whatsapp->getConnectedJid($instance->instance_id);
-        } catch (Throwable $e) {
-            report($e);
-            $jid = null;
-        }
-
-        if ($jid !== null) {
-            $phone = Phone::fromWhatsApp($jid);
-            if ($phone !== $instance->phone_number_connected) {
-                $instance->update(['phone_number_connected' => $phone]);
-            }
-        }
+        $this->connectedPhone($instance);
 
         $phone = $instance->phone_number_connected;
         if (! $phone) {
