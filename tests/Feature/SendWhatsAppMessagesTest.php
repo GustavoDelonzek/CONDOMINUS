@@ -97,6 +97,11 @@ it('retries a transient failure without sending twice or out of order', function
             return null;
         }
 
+        public function extractConnectionState(array $payload): ?string
+        {
+            return null;
+        }
+
         public function createInstance(string $instance): array
         {
             return [];

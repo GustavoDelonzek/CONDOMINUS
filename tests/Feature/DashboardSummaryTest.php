@@ -125,7 +125,7 @@ test('an empty condominium has zeros, no median and empty lists', function () {
                     'occurrences' => ['total' => 0, 'items' => []],
                     'reservations' => ['total' => 0, 'items' => []],
                 ],
-                'whatsapp' => ['status' => 'not_configured', 'connected' => false],
+                'whatsapp' => ['status' => 'not_configured', 'connected' => false, 'disconnected_since' => null, 'checked_at' => null],
                 'generated_at' => '2026-12-19T15:00:00.000000Z',
             ],
         ]);
@@ -341,7 +341,7 @@ test('whatsapp state comes from the stored instance', function (string $status, 
 
     $this->client->getJson('/api/v1/dashboard/summary')
         ->assertOk()
-        ->assertJsonPath('data.whatsapp', ['status' => $status, 'connected' => $connected]);
+        ->assertJsonPath('data.whatsapp', ['status' => $status, 'connected' => $connected, 'disconnected_since' => null, 'checked_at' => null]);
 })->with([
     'connected' => ['open', true],
     'disconnected' => ['close', false],

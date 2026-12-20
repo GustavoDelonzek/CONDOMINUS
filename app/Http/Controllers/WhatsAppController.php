@@ -20,6 +20,10 @@ class WhatsAppController extends Controller
         /** @var WhatsappInstance $whatsappInstance set by VerifyWhatsAppWebhook (#8) */
         $whatsappInstance = $request->attributes->get('whatsappInstance');
 
+        if ($this->whatsAppService->handleConnectionUpdate($request->all(), $whatsappInstance)) {
+            return response()->json(['status' => 'recorded']);
+        }
+
         $processed = $this->whatsAppService->handleIncomingWebhook($request->all(), $whatsappInstance);
 
         if (! $processed) {

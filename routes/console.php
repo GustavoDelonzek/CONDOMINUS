@@ -10,6 +10,10 @@ Artisan::command('inspire', function () {
 
 Schedule::command('bot:expire-conversations')->everyFiveMinutes()->withoutOverlapping();
 
+// WhatsApp connection (#47): stores the state and e-mails the syndics when
+// a connected instance stays down.
+Schedule::command('whatsapp:health')->everyFiveMinutes()->withoutOverlapping();
+
 // Reservation lifecycle (#42): a pending request does not hold the area
 // past its deadline, and a confirmed one is completed after it ends.
 Schedule::command('reservations:expire-pending')->everyFifteenMinutes()->withoutOverlapping();

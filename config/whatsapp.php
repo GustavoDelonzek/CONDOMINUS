@@ -31,4 +31,20 @@ return [
         'key' => env('EVOLUTION_API_KEY'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Connection monitoring (#47)
+    |--------------------------------------------------------------------------
+    |
+    | The syndics are e-mailed once a connected instance has been down this
+    | long. WhatsApp restarts the connection on its own now and then; a drop
+    | of a few seconds is no news. whatsapp:health runs every 5 minutes, so
+    | the alert comes between this and 5 minutes more.
+    |
+    */
+
+    'monitor' => [
+        'alert_after_minutes' => (int) env('WHATSAPP_ALERT_AFTER_MINUTES', 5),
+    ],
+
 ];

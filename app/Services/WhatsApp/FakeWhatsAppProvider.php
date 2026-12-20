@@ -47,6 +47,11 @@ class FakeWhatsAppProvider implements WhatsAppProviderInterface
         return (new EvolutionApiProvider)->extractPayloadData($payload);
     }
 
+    public function extractConnectionState(array $payload): ?string
+    {
+        return (new EvolutionApiProvider)->extractConnectionState($payload);
+    }
+
     public function sendMessage(string $instance, string $to, string $text): ?string
     {
         if ($failure = array_shift($this->failures)) {
@@ -105,9 +110,24 @@ class FakeWhatsAppProvider implements WhatsAppProviderInterface
         return ['instance' => ['instanceName' => $instance]];
     }
 
+    /** What getConnectionState() answers, for every instance. */
+    public string $connectionState = 'open';
+
+    /** When set, getConnectionState() throws it, as an unreachable provider. */
+    public ?Throwable $connectionStateFailure = null;
+
+    /** @var list<string> instances whose state was asked */
+    public array $stateChecks = [];
+
     public function getConnectionState(string $instance): string
     {
-        return 'open';
+        $this->stateChecks[] = $instance;
+
+        if ($this->connectionStateFailure) {
+            throw $this->connectionStateFailure;
+        }
+
+        return $this->connectionState;
     }
 
     public function getQrCode(string $instance): ?string
