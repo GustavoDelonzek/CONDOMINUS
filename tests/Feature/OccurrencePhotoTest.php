@@ -419,7 +419,7 @@ describe('panel', function () {
     it('refuses the syndic of another condominium', function () {
         $otherCondo = Condominium::factory()->create();
 
-        actingAsSyndic($otherCondo)->get($this->mediaUri)->assertForbidden();
+        actingAsSyndic($otherCondo)->get($this->mediaUri)->assertNotFound(); // #45
         actingAsJwt(User::factory()->create(), ['X-Condo-Id' => $this->condo->id])->get($this->mediaUri)->assertForbidden();
     });
 

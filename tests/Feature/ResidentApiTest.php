@@ -350,9 +350,10 @@ test('residents of another condominium are out of reach', function () {
     asSyndicOf($this->condo, $this->syndic)->getJson('/api/v1/residents')
         ->assertJsonPath('meta.total', 0);
 
-    asSyndicOf($this->condo, $this->syndic)->getJson('/api/v1/residents/'.$foreign->id)->assertForbidden();
-    asSyndicOf($this->condo, $this->syndic)->patchJson('/api/v1/residents/'.$foreign->id, ['relationship' => 'owner'])->assertForbidden();
-    asSyndicOf($this->condo, $this->syndic)->deleteJson('/api/v1/residents/'.$foreign->id)->assertForbidden();
+    // Not found (#45): the answer does not reveal that the id exists.
+    asSyndicOf($this->condo, $this->syndic)->getJson('/api/v1/residents/'.$foreign->id)->assertNotFound();
+    asSyndicOf($this->condo, $this->syndic)->patchJson('/api/v1/residents/'.$foreign->id, ['relationship' => 'owner'])->assertNotFound();
+    asSyndicOf($this->condo, $this->syndic)->deleteJson('/api/v1/residents/'.$foreign->id)->assertNotFound();
 
     // Moving a resident to a unit of another condominium.
     $mine = residentOf($this->condo, $this->unit);

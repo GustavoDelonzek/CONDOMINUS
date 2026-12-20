@@ -40,7 +40,7 @@ class UnitService
     {
         $membership = data_get($data, 'membership');
 
-        if ($membership->condominium_id !== $unit->condominium_id || $membership->role !== EnumRoleUser::SYNDIC->value) {
+        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
@@ -51,19 +51,10 @@ class UnitService
 
     public function deleteUnit(Unit $unit, Membership $membership): void
     {
-        if ($membership->condominium_id !== $unit->condominium_id || $membership->role !== EnumRoleUser::SYNDIC->value) {
+        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
 
         $unit->delete();
-    }
-
-    public function showUnit(Unit $unit, Membership $membership): Unit
-    {
-        if ($membership->condominium_id !== $unit->condominium_id) {
-            throw new AccessDeniedHttpException('Access denied for this action.');
-        }
-
-        return $unit;
     }
 }

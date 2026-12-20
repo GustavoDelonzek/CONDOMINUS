@@ -144,9 +144,11 @@ describe('generic codes', function () {
     });
 
     it('codes a generic access denial of a service', function () {
-        $foreign = CommonArea::factory()->create(['condominium_id' => Condominium::factory()->create()->id]);
+        // A company admin reaches the panel, but only the syndic writes.
+        $admin = User::factory()->create();
+        Membership::factory()->role(EnumRoleUser::COMPANY_ADMIN)->create(['user_id' => $admin->id, 'condominium_id' => $this->condo->id]);
 
-        $this->client->getJson("/api/v1/common-areas/{$foreign->id}")
+        actingAsJwt($admin, ['X-Condo-Id' => $this->condo->id])->postJson('/api/v1/blocks', ['name' => 'Bloco Z'])
             ->assertForbidden()
             ->assertJsonPath('code', ApiErrorCode::FORBIDDEN)
             ->assertJsonPath('message', 'Access denied for this action.');

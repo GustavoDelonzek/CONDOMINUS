@@ -99,7 +99,7 @@ describe('availability', function () {
     it('does not show the availability of an area of another condominium', function () {
         $areaB = CommonArea::factory()->create(['condominium_id' => $this->other->id]);
 
-        $this->client->getJson(availabilityUri($areaB))->assertForbidden(); // #45: target is 404.
+        $this->client->getJson(availabilityUri($areaB))->assertNotFound(); // #45
     });
 });
 

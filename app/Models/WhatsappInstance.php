@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToCondominium;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +10,7 @@ use Illuminate\Support\Str;
 
 class WhatsappInstance extends Model
 {
-    use HasUuids;
+    use BelongsToCondominium, HasUuids;
 
     protected $table = 'whatsapp_instances';
 

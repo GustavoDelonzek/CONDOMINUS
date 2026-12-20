@@ -19,11 +19,13 @@ use Illuminate\Support\Facades\Route;
 | CheckMembership. A syndic of condominium A must never read, change or
 | delete data of condominium B, and listings must never include B's rows.
 |
-| Current behaviour: blocked requests answer 403 (AccessDeniedHttpException
-| in CheckMembership or in the services).
-| TODO(#45): the target is 404 for resources of another condominium (do not
-| reveal that the id exists). When #45 lands, switch `assertForbidden()` to
-| `assertNotFound()` in the tests marked with "#45".
+| #45: CheckMembership puts the condominium in the TenantContext before the
+| route binding, and the models filter by it (BelongsToCondominium). So:
+| - X-Condo-Id of a condominium without an active link: 403
+|   MEMBERSHIP_INVALID, before any lookup (the same for an id that exists
+|   or not, so nothing is revealed);
+| - X-Condo-Id of A and the id of a record of B: 404, as an id that does
+|   not exist (the answer does not reveal that the id exists).
 */
 
 /*
@@ -109,7 +111,8 @@ test('syndic of A gets 403 on every route with X-Condo-Id of B', function (strin
 
     actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoB->id])
         ->json($method, isolationUri($template, $id))
-        ->assertForbidden(); // #45: target is 404.
+        ->assertForbidden()
+        ->assertJsonPath('code', 'MEMBERSHIP_INVALID');
 
     if ($model) {
         expect($model::query()->whereKey($id)->exists())->toBeTrue();
@@ -126,7 +129,8 @@ test('inactive membership in B gets 403 on every route with X-Condo-Id of B', fu
 
     actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoB->id])
         ->json($method, isolationUri($template, $id))
-        ->assertForbidden(); // #45: target is 404.
+        ->assertForbidden()
+        ->assertJsonPath('code', 'MEMBERSHIP_INVALID');
 })->with('condo routes');
 
 /*
@@ -140,10 +144,10 @@ test('syndic of A cannot show, update or delete a resource of B by id', function
     $before = $record->fresh()->toArray();
     $uri = '/api/v1/'.$resource.'/'.$record->id;
 
-    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->getJson($uri)->assertForbidden(); // #45: target is 404.
-    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->putJson($uri, $payload)->assertForbidden(); // #45
-    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->patchJson($uri, $payload)->assertForbidden(); // #45
-    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->deleteJson($uri)->assertForbidden(); // #45
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->getJson($uri)->assertNotFound();
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->putJson($uri, $payload)->assertNotFound();
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->patchJson($uri, $payload)->assertNotFound();
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])->deleteJson($uri)->assertNotFound();
 
     expect($record->fresh())->not->toBeNull()
         ->and($record->fresh()->toArray())->toBe($before);
@@ -154,12 +158,24 @@ test('syndic of A cannot show, update or delete a resource of B by id', function
     'residents' => ['residents', Membership::class, ['relationship' => 'owner', 'status' => 'inactive']],
 ]);
 
+test('syndic of A gets 404 on every route with the id of a record of B', function (string $method, string $template, string $model) {
+    $record = $model::factory()->create(['condominium_id' => $this->condoB->id]);
+    $before = $record->fresh()->toArray();
+
+    actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
+        ->json($method, isolationUri($template, $record->id))
+        ->assertNotFound()
+        ->assertJsonPath('code', 'NOT_FOUND');
+
+    expect($record->fresh()->toArray())->toBe($before);
+})->with(array_filter(isolationRoutes(), fn (array $route) => $route[2] !== null));
+
 test('syndic of A cannot change the status of a reservation of B', function () {
     $reservation = Reservation::factory()->create(['condominium_id' => $this->condoB->id]);
 
     actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->patchJson('/api/v1/reservations/'.$reservation->id, ['status' => 'confirmed'])
-        ->assertForbidden(); // #45: target is 404.
+        ->assertNotFound();
 
     expect($reservation->fresh()->status)->toBe('pending');
 });
@@ -172,7 +188,7 @@ test('syndic of A cannot change the status of an occurrence of B', function () {
             'status' => 'resolved',
             'admin_response' => 'Hijacked',
         ])
-        ->assertForbidden(); // #45: target is 404.
+        ->assertNotFound();
 
     $occurrence->refresh();
     expect($occurrence->status)->toBe('open')
@@ -185,11 +201,11 @@ test('syndic of A cannot read or write the timeline of an occurrence of B', func
 
     actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->getJson($uri)
-        ->assertForbidden(); // #45: target is 404.
+        ->assertNotFound();
 
     actingAsJwt($this->syndicA, ['X-Condo-Id' => $this->condoA->id])
         ->postJson($uri, ['type' => 'internal_note', 'body' => 'Hijacked'])
-        ->assertForbidden(); // #45: target is 404.
+        ->assertNotFound();
 
     expect($occurrence->events()->pluck('type')->map->value->all())->toBe(['created']);
 });

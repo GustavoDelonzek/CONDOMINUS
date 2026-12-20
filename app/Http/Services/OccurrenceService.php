@@ -117,7 +117,7 @@ class OccurrenceService
     public function updateStatus(Occurrence $occurrence, array $data): Occurrence
     {
         $membership = data_get($data, 'membership');
-        $this->authorizeManage($occurrence, $membership);
+        $this->authorizeManage($membership);
 
         $actor = $membership->user_id ? User::find($membership->user_id) : null;
         $nextStatus = OccurrenceStatus::from(data_get($data, 'status'));
@@ -220,10 +220,8 @@ class OccurrenceService
      * Timeline of the occurrence, oldest first, internal notes included:
      * only management reaches the panel (#9).
      */
-    public function events(Occurrence $occurrence, Membership $membership): Collection
+    public function events(Occurrence $occurrence): Collection
     {
-        $this->assertSameCondominium($occurrence, $membership);
-
         return $occurrence->events()->with('actor')->get();
     }
 
@@ -233,7 +231,7 @@ class OccurrenceService
     public function addEvent(Occurrence $occurrence, array $data): OccurrenceEvent
     {
         $membership = data_get($data, 'membership');
-        $this->authorizeManage($occurrence, $membership);
+        $this->authorizeManage($membership);
 
         $actor = $membership->user_id ? User::find($membership->user_id) : null;
         $type = OccurrenceEventType::from($data['type']);
@@ -356,13 +354,12 @@ class OccurrenceService
     }
 
     /**
-     * A file of the occurrence, for the panel: same condominium, and looked
-     * up among this occurrence's files only (404 for any other id).
+     * A file of the occurrence, for the panel: looked up among this
+     * occurrence's files only (404 for any other id). The occurrence is of
+     * the panel's condominium (route binding, #45).
      */
-    public function media(Occurrence $occurrence, string $mediaId, ?Membership $membership): OccurrenceMedia
+    public function media(Occurrence $occurrence, string $mediaId): OccurrenceMedia
     {
-        $this->assertSameCondominium($occurrence, $membership);
-
         $media = Str::isUuid($mediaId) ? $occurrence->occurrenceMedias()->find($mediaId) : null;
 
         return $media ?? throw new NotFoundHttpException('Media not found.');
@@ -419,22 +416,14 @@ class OccurrenceService
         $occurrence->setRawAttributes($locked->getAttributes(), true);
     }
 
-    private function assertSameCondominium(Occurrence $occurrence, ?Membership $membership): void
-    {
-        if (! $membership || $membership->condominium_id !== $occurrence->condominium_id) {
-            throw new AccessDeniedHttpException('Access denied for this action.');
-        }
-    }
-
     /**
      * Writing on an occurrence is for the syndic of its condominium (super
-     * admins come in with a syndic membership from CheckMembership).
+     * admins come in with a syndic membership from CheckMembership). The
+     * occurrence is of the panel's condominium (route binding, #45).
      */
-    private function authorizeManage(Occurrence $occurrence, ?Membership $membership): void
+    private function authorizeManage(?Membership $membership): void
     {
-        $this->assertSameCondominium($occurrence, $membership);
-
-        if ($membership->role !== EnumRoleUser::SYNDIC->value) {
+        if (! $membership || $membership->role !== EnumRoleUser::SYNDIC->value) {
             throw new AccessDeniedHttpException('Access denied for this action.');
         }
     }

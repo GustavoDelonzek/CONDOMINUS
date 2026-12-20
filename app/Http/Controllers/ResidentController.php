@@ -12,7 +12,6 @@ use App\Models\Membership;
 use App\Services\Residents\ResidentImporter;
 use App\Support\Phone;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 /**
@@ -51,10 +50,10 @@ class ResidentController extends Controller
             ->setStatusCode(201);
     }
 
-    public function show(Request $request, Membership $resident): ResidentResource
+    public function show(Membership $resident): ResidentResource
     {
         return ResidentResource::make(
-            $this->residentService->show($resident, $request->input('current_membership'))
+            $this->residentService->show($resident)
         )->withFullPhone();
     }
 
@@ -68,10 +67,10 @@ class ResidentController extends Controller
     /**
      * Deactivates: the link ends and the row stays as history.
      */
-    public function destroy(Request $request, Membership $resident): ResidentResource
+    public function destroy(Membership $resident): ResidentResource
     {
         return ResidentResource::make(
-            $this->residentService->deactivate($resident, $request->input('current_membership'))
+            $this->residentService->deactivate($resident)
         )->withFullPhone();
     }
 

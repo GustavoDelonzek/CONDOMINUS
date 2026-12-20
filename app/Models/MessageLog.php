@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\MessageStatus;
+use App\Models\Concerns\BelongsToCondominium;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\MassPrunable;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class MessageLog extends Model
 {
-    use HasUuids, MassPrunable, SoftDeletes;
+    use BelongsToCondominium, HasUuids, MassPrunable, SoftDeletes;
 
     protected $table = 'message_logs';
 

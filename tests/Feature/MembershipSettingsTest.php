@@ -139,14 +139,15 @@ test('a syndic cannot change a link of another condominium', function () {
     $other = Condominium::factory()->create();
     $otherLink = Membership::factory()->syndic()->create(['condominium_id' => $other->id]);
 
-    patchNotify($this->syndic, $this->condo, $otherLink, false)->assertForbidden();
+    // Not found (#45): the answer does not reveal that the id exists.
+    patchNotify($this->syndic, $this->condo, $otherLink, false)->assertNotFound();
 
     // Same person, syndic of both, but the header names the first one.
     $ownOther = Membership::factory()->syndic()->create([
         'user_id' => $this->syndic->id,
         'condominium_id' => $other->id,
     ]);
-    patchNotify($this->syndic, $this->condo, $ownOther, false)->assertForbidden();
+    patchNotify($this->syndic, $this->condo, $ownOther, false)->assertNotFound();
 
     // And without a link in the header's condominium, the request stops earlier.
     patchNotify($this->syndic, Condominium::factory()->create(), $this->link, false)->assertForbidden();
@@ -193,7 +194,7 @@ test('a super admin may change any syndic link', function () {
 
 test('a super admin cannot change a link of a condominium other than the header\'s', function () {
     patchNotify(User::factory()->superAdmin()->create(), Condominium::factory()->create(), $this->link, false)
-        ->assertForbidden();
+        ->assertNotFound();
 
     expect($this->link->fresh()->notify_new_occurrences)->toBeTrue();
 });

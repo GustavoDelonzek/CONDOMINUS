@@ -5,13 +5,14 @@ namespace App\Http\Middleware;
 use App\Exceptions\ApiErrorCode;
 use App\Exceptions\CodedAccessDeniedHttpException;
 use App\Http\Enums\EnumRoleUser;
+use App\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Restricts a route to the given membership roles. Must run after
- * CheckMembership, which resolves `current_membership` for the request.
+ * CheckMembership, which puts the user's link in the TenantContext.
  * Super admins are always allowed.
  *
  * Usage: RequireRole::using(EnumRoleUser::SYNDIC, EnumRoleUser::COMPANY_ADMIN)
@@ -26,7 +27,8 @@ class RequireRole
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         $user = $request->user();
-        $membership = $request->input('current_membership');
+        $tenant = app(TenantContext::class);
+        $membership = $tenant->has() ? $tenant->membership() : null;
 
         if ($user?->is_super_admin) {
             return $next($request);

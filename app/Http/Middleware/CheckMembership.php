@@ -6,12 +6,19 @@ use App\Exceptions\ApiErrorCode;
 use App\Exceptions\CodedAccessDeniedHttpException;
 use App\Exceptions\CodedNotFoundHttpException;
 use App\Http\Enums\EnumRoleUser;
+use App\Models\Condominium;
 use App\Models\Membership;
+use App\Tenancy\TenantContext;
 use Illuminate\Support\Str;
 
+/**
+ * Resolves the condominium of a panel request into the TenantContext
+ * (#45). Runs before SubstituteBindings (bootstrap/app.php), so the route
+ * binding of a record of another condominium is not found (404).
+ */
 class CheckMembership
 {
-    protected array $roles = [];
+    public function __construct(private readonly TenantContext $tenant) {}
 
     public function handle($request, \Closure $next)
     {
@@ -32,7 +39,8 @@ class CheckMembership
             ->first();
 
         if (! $membership) {
-            if (! $user->is_super_admin) {
+            // A super admin enters any condominium, but only one that exists.
+            if (! $user->is_super_admin || ! Condominium::query()->whereKey($condoId)->exists()) {
                 throw new CodedAccessDeniedHttpException(ApiErrorCode::MEMBERSHIP_INVALID, 'Invalid membership.');
             }
 
@@ -44,8 +52,13 @@ class CheckMembership
             ]);
         }
 
-        $request->merge(['current_membership' => $membership]);
+        $this->tenant->set($membership);
 
-        return $next($request);
+        try {
+            return $next($request);
+        } finally {
+            // Within one process (tests, sync jobs) the next request starts clean.
+            $this->tenant->clear();
+        }
     }
 }

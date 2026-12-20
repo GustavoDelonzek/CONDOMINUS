@@ -9,6 +9,7 @@ use App\Http\Requests\UpdateCommonAreaRequest;
 use App\Http\Resources\CommonAreaResource;
 use App\Http\Services\CommonAreaService;
 use App\Models\CommonArea;
+use App\Tenancy\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -36,9 +37,8 @@ class CommonAreaController extends Controller
 
     public function show(CommonArea $commonArea)
     {
-        return CommonAreaResource::make(
-            $this->commonAreaService->show($commonArea, request()->current_membership)
-        );
+        // Another condominium's area is not found by the binding (#45).
+        return CommonAreaResource::make($commonArea);
     }
 
     public function update(UpdateCommonAreaRequest $request, CommonArea $commonArea)
@@ -50,7 +50,7 @@ class CommonAreaController extends Controller
 
     public function destroy(CommonArea $commonArea)
     {
-        $this->commonAreaService->destroy($commonArea, request()->current_membership);
+        $this->commonAreaService->destroy($commonArea, app(TenantContext::class)->membership());
     }
 
     /**
