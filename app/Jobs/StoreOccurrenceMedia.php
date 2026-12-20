@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Contracts\WhatsAppProviderInterface;
+use App\Enums\OccurrenceEventType;
 use App\Http\Services\OccurrenceService;
 use App\Models\Occurrence;
 use App\Models\OccurrenceMedia;
@@ -158,9 +159,20 @@ class StoreOccurrenceMedia implements ShouldQueue
     /**
      * The internal note of a photo not stored (#69). Only the code and the
      * provider's message id go in the payload; errors stay in the log.
+     * Written once per photo, even if the job runs again.
      */
     private function noteFailure(OccurrenceService $occurrences, Occurrence $occurrence, string $failure): void
     {
+        $noted = $occurrence->events()
+            ->where('type', OccurrenceEventType::INTERNAL_NOTE)
+            ->where('payload->provider_message_id', $this->messageId)
+            ->whereNotNull('payload->media_failure')
+            ->exists();
+
+        if ($noted) {
+            return;
+        }
+
         $occurrences->addSystemNote(
             $occurrence,
             'Foto enviada pelo morador não pôde ser salva: '.self::FAILURES[$failure].'.',

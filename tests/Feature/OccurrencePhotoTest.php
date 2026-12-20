@@ -304,7 +304,27 @@ describe('photo not stored (#69)', function () {
         'too large' => [fn () => test()->whatsapp->withMedia('MSG-1', ImageFixtures::jpeg().str_repeat("\0", StoreOccurrenceMedia::MAX_BYTES)), 'too_large', 'arquivo vazio ou maior que 5 MB'],
         'empty' => [fn () => test()->whatsapp->withMedia('MSG-1', ''), 'too_large', 'arquivo vazio ou maior que 5 MB'],
         'no instance' => [fn () => WhatsappInstance::query()->delete(), 'no_instance', 'o condomínio está sem WhatsApp conectado'],
+        'corrupt image' => [fn () => test()->whatsapp->withMedia('MSG-1', "\xFF\xD8\xFF\xE0corrupt body"), 'unreadable', 'a imagem não pôde ser lida'],
     ]);
+
+    it('leaves the note once when the job runs again after a drop', function () {
+        $this->whatsapp->withMedia('MSG-1', '%PDF-1.4 fake document');
+
+        runStore();
+        runStore();
+        (new StoreOccurrenceMedia($this->occurrence->id, 'MSG-1'))->failed(null);
+
+        expect(failureNotes())->toHaveCount(1);
+    });
+
+    it('notes each dropped photo of the occurrence', function () {
+        $this->whatsapp->withMedia('MSG-1', '%PDF-1.4 fake document')->withMedia('MSG-2', '%PDF-1.4 fake document');
+
+        runStore('MSG-1');
+        runStore('MSG-2');
+
+        expect(failureNotes()->pluck('payload.provider_message_id')->all())->toEqualCanonicalizing(['MSG-1', 'MSG-2']);
+    });
 
     it('leaves the note once the retries are over', function () {
         Log::spy();
