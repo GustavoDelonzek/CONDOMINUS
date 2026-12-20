@@ -2,6 +2,7 @@
 
 namespace App\Http\Services;
 
+use App\Bot\BotFlow;
 use App\Enums\OccurrenceStatus;
 use App\Enums\ReservationStatus;
 use App\Models\BotConversation;
@@ -184,6 +185,8 @@ class DashboardService
             ->where('condominium_id', $condominiumId)
             ->where('started_at', '>=', $from)
             ->whereNotNull('flow')
+            // The rating (#29) is a question of the bot's, not a task of the resident's.
+            ->where('flow', '!=', BotFlow::RATING->value)
             ->selectRaw("count(*) as conversations, count(*) filter (where outcome = 'completed') as completed")
             ->toBase()
             ->first();

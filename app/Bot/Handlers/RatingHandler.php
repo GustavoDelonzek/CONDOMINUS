@@ -83,7 +83,8 @@ class RatingHandler implements StateHandler
 
     private function resolved(BotConversation $conversation, Occurrence $occurrence, Input $input): Transition
     {
-        return match (Options::pick($input, self::RESOLVED_OPTIONS, self::RESOLVED_ALIASES)) {
+        // "Sim!" or "Não." is still the answer: trailing punctuation is dropped.
+        return match (Options::pick(self::withoutTrailingPunctuation($input), self::RESOLVED_OPTIONS, self::RESOLVED_ALIASES)) {
             0 => $this->confirmed($conversation, $occurrence),
             1 => $this->notResolved($conversation, $occurrence),
             default => Transition::letGo(),
@@ -130,7 +131,7 @@ class RatingHandler implements StateHandler
 
     private function score(BotConversation $conversation, Occurrence $occurrence, Input $input): Transition
     {
-        $answer = $input->normalized();
+        $answer = self::withoutTrailingPunctuation($input)->normalized();
 
         if (! ctype_digit($answer) || (int) $answer < 1 || (int) $answer > 5) {
             return Transition::letGo();
@@ -221,7 +222,14 @@ class RatingHandler implements StateHandler
 
         return ctype_digit($text)
             || mb_strlen($text) < self::MIN_TEXT_LENGTH
-            || in_array(rtrim($text, '!.? '), self::GREETINGS, true);
+            || in_array(rtrim($text, '!.? '), self::GREETINGS, true)
+            || $input->isGreeting();
+    }
+
+    /** The answer without the punctuation that may follow it ("Sim!", "5."). */
+    private static function withoutTrailingPunctuation(Input $input): Input
+    {
+        return new Input(rtrim($input->text, '!.?,;: '), $input->type, $input->messageId);
     }
 
     /**

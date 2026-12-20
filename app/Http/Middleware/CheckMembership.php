@@ -46,7 +46,8 @@ class CheckMembership
 
             $membership = new Membership([
                 'user_id' => $user->id,
-                'condominium_id' => $condoId,
+                // As Postgres returns it: compared as a string later (Membership::resolveRouteBinding).
+                'condominium_id' => Str::lower($condoId),
                 'role' => EnumRoleUser::SYNDIC->value,
                 'is_active' => true,
             ]);
