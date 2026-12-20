@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\WhatsappInstance;
 use App\Services\WhatsApp\OutgoingMessage;
 use App\Support\LocalDate;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -80,11 +81,15 @@ class ReservationNotifier
      * The reservation is already registered: with no one to tell, no
      * WhatsApp instance or an error, it is logged and the syndic still
      * sees it in the panel. Returns how many syndics it was queued for.
+     *
+     * A savepoint inside the caller's transaction: a database error here
+     * rolls back only the notice, never aborts the transaction that holds
+     * the reservation.
      */
     public function pendingToSyndics(Reservation $reservation): int
     {
         try {
-            return $this->sendToSyndics($reservation);
+            return DB::transaction(fn () => $this->sendToSyndics($reservation));
         } catch (Throwable $e) {
             report($e);
 

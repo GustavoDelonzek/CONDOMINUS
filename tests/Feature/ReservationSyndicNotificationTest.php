@@ -11,6 +11,7 @@ use App\Models\Reservation;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\WhatsappInstance;
+use App\Services\Reservations\ReservationNotifier;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -199,4 +200,35 @@ it('does not tell the syndic of a reservation made in the panel nor of a block',
     expect(Reservation::pluck('status')->sort()->values()->all())->toBe(['blocked', 'confirmed'])
         ->and(rs84SentTo('5541933332222'))->toBe([])
         ->and(MessageLog::where('user_id', $this->syndic->id)->exists())->toBeFalse();
+});
+
+it('registers the reservation and logs it when the condominium has no WhatsApp instance', function () {
+    Log::spy();
+    $notifier = app(ReservationNotifier::class);
+    $reservation = Reservation::factory()->create([
+        'condominium_id' => $this->condo->id,
+        'common_area_id' => $this->area->id,
+        'unit_id' => $this->unit->id,
+        'user_id' => $this->resident->id,
+    ]);
+    WhatsappInstance::where('condominium_id', $this->condo->id)->delete();
+
+    expect($notifier->pendingToSyndics($reservation))->toBe(0)
+        ->and($reservation->fresh()->status)->toBe('pending')
+        ->and(MessageLog::where('user_id', $this->syndic->id)->exists())->toBeFalse();
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message) => str_contains($message, 'condominium has no WhatsApp instance'))->once();
+});
+
+it('shows the end date in the syndic text when the period ends on another local day', function () {
+    $reservation = Reservation::factory()->create([
+        'condominium_id' => $this->condo->id,
+        'common_area_id' => $this->area->id,
+        'unit_id' => $this->unit->id,
+        'user_id' => $this->resident->id,
+        'start_time' => CarbonImmutable::parse('2026-12-26 20:00', 'America/Manaus'),
+        'end_time' => CarbonImmutable::parse('2026-12-27 02:00', 'America/Manaus'),
+    ]);
+
+    expect(app(ReservationNotifier::class)->syndicText($reservation))
+        ->toContain('Data: 26/12/2026, 20:00–27/12/2026, 02:00');
 });
