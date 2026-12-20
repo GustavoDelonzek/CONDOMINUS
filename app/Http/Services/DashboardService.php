@@ -53,10 +53,11 @@ class DashboardService
     private function build(string $condominiumId, int $days, int $limit): array
     {
         $now = CarbonImmutable::now();
+        $timezone = ListingFilters::timezone($condominiumId);
         // Whole days in the condominium's time zone, today included, as the
         // listing filters read date_from (#53): the panel can link a KPI to
-        // the listing with date_from = period.from.
-        $from = $now->setTimezone(ListingFilters::timezone($condominiumId))
+        // the listing with date_from = period.date_from.
+        $from = $now->setTimezone($timezone)
             ->startOfDay()
             ->subDays($days - 1);
 
@@ -68,6 +69,10 @@ class DashboardService
                 'days' => $days,
                 'from' => $from->toJSON(),
                 'to' => $now->toJSON(),
+                // The first day in the condominium's calendar (Y-m-d), the
+                // value the listings take as date_from.
+                'date_from' => $from->toDateString(),
+                'timezone' => $timezone,
             ],
             'kpis' => [
                 'occurrences' => [

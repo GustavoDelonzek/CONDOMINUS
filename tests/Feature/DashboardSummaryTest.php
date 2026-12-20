@@ -107,6 +107,8 @@ test('an empty condominium has zeros, no median and empty lists', function () {
                     'days' => 30,
                     'from' => '2026-11-20T03:00:00.000000Z',
                     'to' => '2026-12-19T15:00:00.000000Z',
+                    'date_from' => '2026-11-20',
+                    'timezone' => 'America/Sao_Paulo',
                 ],
                 'kpis' => [
                     'occurrences' => [
@@ -215,6 +217,21 @@ test('the period is whole days in the condominium time zone', function () {
     $this->client->getJson('/api/v1/dashboard/summary?days=2')
         ->assertOk()
         ->assertJsonPath('data.kpis.occurrences.resolved_in_period', 2);
+});
+
+test('the period follows a condominium east of UTC', function () {
+    // 15:00 UTC is already 00:00 of 20/12 in Tokyo: the period of one day
+    // starts there, and date_from is 20/12, not the UTC date.
+    $this->condo->update(['timezone' => 'Asia/Tokyo']);
+    dashboardOccurrences($this->condo, 1, ['status' => 'resolved', 'resolved_at' => CarbonImmutable::parse('2026-12-19 14:59:00', 'UTC')]);
+    dashboardOccurrences($this->condo, 1, ['status' => 'resolved', 'resolved_at' => CarbonImmutable::parse('2026-12-19 15:00:00', 'UTC')]);
+
+    $this->client->getJson('/api/v1/dashboard/summary?days=1')
+        ->assertOk()
+        ->assertJsonPath('data.period.from', '2026-12-19T15:00:00.000000Z')
+        ->assertJsonPath('data.period.date_from', '2026-12-20')
+        ->assertJsonPath('data.period.timezone', 'Asia/Tokyo')
+        ->assertJsonPath('data.kpis.occurrences.resolved_in_period', 1);
 });
 
 test('pending occurrences are the unanswered open ones, the oldest first', function () {
@@ -349,8 +366,9 @@ test('the summary is cached for 60 seconds per condominium', function () {
 
     $this->travel(59)->seconds();
     $this->client->getJson('/api/v1/dashboard/summary')->assertJsonPath('data.kpis.occurrences.open', 2);
-    // Another period is another entry.
+    // Another period, or another limit, is another entry.
     $this->client->getJson('/api/v1/dashboard/summary?days=7')->assertJsonPath('data.kpis.occurrences.open', 3);
+    $this->client->getJson('/api/v1/dashboard/summary?limit=1')->assertJsonPath('data.kpis.occurrences.open', 3);
 
     $this->travel(2)->seconds();
     $this->client->getJson('/api/v1/dashboard/summary')->assertJsonPath('data.kpis.occurrences.open', 3);
