@@ -4,6 +4,8 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BlockController;
 use App\Http\Controllers\CommonAreaController;
 use App\Http\Controllers\CondominiumController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\MembershipController;
 use App\Http\Controllers\OccurrenceController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\ResidentController;
@@ -29,6 +31,10 @@ Route::prefix('v1')->middleware([
     Route::post('login', [AuthController::class, 'login'])
         ->middleware('throttle:login');
 
+    // Outside `auth:api`: an expired token is accepted inside the refresh window (#21).
+    Route::post('refresh', [AuthController::class, 'refresh'])
+        ->middleware('throttle:refresh');
+
     // The provider can burst many events per minute: own limiter instead of `api` (#46).
     Route::post('whatsapp/webhook/{instance}', [WhatsAppController::class, 'handleWebhook'])
         ->withoutMiddleware('throttle:api')
@@ -47,6 +53,12 @@ Route::prefix('v1')->middleware([
             CheckMembership::class,
             RequireRole::using(EnumRoleUser::SYNDIC, EnumRoleUser::COMPANY_ADMIN),
         ])->group(function () {
+            // Home of the panel: pending block, KPIs and WhatsApp state (#32).
+            Route::get('dashboard/summary', [DashboardController::class, 'summary']);
+
+            // The syndic's own settings, e.g. the warning of new occurrences (#73).
+            Route::patch('memberships/{membership}', [MembershipController::class, 'update']);
+
             Route::apiResource('blocks', BlockController::class);
 
             Route::apiResource('units', UnitController::class);

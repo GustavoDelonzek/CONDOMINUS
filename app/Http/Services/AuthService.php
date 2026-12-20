@@ -4,9 +4,11 @@ namespace App\Http\Services;
 
 use App\Models\Membership;
 use App\Models\User;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tymon\JWTAuth\Exceptions\JWTException;
 
 class AuthService
 {
@@ -28,6 +30,41 @@ class AuthService
 
         return [
             'user' => auth('api')->user(),
+            'token' => $token,
+        ];
+    }
+
+    /**
+     * Trade the request's token for a new one, in the same shape as the login (#21).
+     *
+     * The token may be expired, as long as it is inside `jwt.refresh_ttl`, which
+     * counts from the login (`iat` is kept). The old token goes to the blacklist,
+     * so each token can be refreshed only once.
+     *
+     * Known limitation: the panel keeps this token in localStorage, readable by
+     * any XSS. Moving to Sanctum SPA with an httpOnly cookie is future work.
+     *
+     * @throws AuthenticationException
+     */
+    public function refresh(): array
+    {
+        try {
+            $token = auth('api')->refresh();
+        } catch (JWTException) {
+            // Missing, malformed, blacklisted or past the refresh window.
+            throw new AuthenticationException;
+        }
+
+        $user = auth('api')->setToken($token)->user();
+
+        // The old token is already blacklisted at this point, so a deleted
+        // user ends with no valid token at all.
+        if (! $user) {
+            throw new AuthenticationException;
+        }
+
+        return [
+            'user' => $user,
             'token' => $token,
         ];
     }

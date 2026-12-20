@@ -24,6 +24,10 @@ class FilterReservationRequest extends FormRequest
             // Days of the reservation in the condominium's time zone, both inclusive (#53).
             'date_from' => 'sometimes|nullable|date_format:Y-m-d',
             'date_to' => 'sometimes|nullable|date_format:Y-m-d|after_or_equal:date_from',
+            // Reservations and blocks whose period touches these days, both
+            // inclusive: a block that began the day before is kept (FRONT#16).
+            'overlaps_from' => 'sometimes|nullable|date_format:Y-m-d',
+            'overlaps_to' => 'sometimes|nullable|date_format:Y-m-d|after_or_equal:overlaps_from',
             // Protocol ("RS-17", "17") or unit number.
             'search' => 'sometimes|nullable|string|max:100',
             // By the date of the reservation: latest first (default) or

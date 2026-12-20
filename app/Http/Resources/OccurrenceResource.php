@@ -33,6 +33,11 @@ class OccurrenceResource extends JsonResource
                 fn ($status) => $status->value,
                 $this->resource->statusEnum()->allowedTransitions(),
             ),
+            // Those of allowed_transitions that need close_reason (#74).
+            'transitions_requiring_reason' => array_map(
+                fn ($status) => $status->value,
+                $this->resource->statusEnum()->transitionsRequiringReason(),
+            ),
             // Last public reply, kept for the current inbox; the history is
             // in GET /occurrences/{id}/events (#39).
             'admin_response' => $this->admin_response,
@@ -53,7 +58,8 @@ class OccurrenceResource extends JsonResource
             'user_id' => $this->user_id,
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user->id,
-                'full_name' => $this->user->full_name,
+                // The name this condominium gave, never another's (#80).
+                'full_name' => $this->user->displayNameIn($this->condominium_id, $this->unit_id),
                 // Masked (#6): the full number is only in the resident's detail.
                 'phone_masked' => Phone::mask($this->user->phone_number),
                 'email' => $this->user->email,

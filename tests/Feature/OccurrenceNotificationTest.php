@@ -66,7 +66,8 @@ function notificationEvents(Occurrence $occurrence): array
 
 describe('what notifies', function () {
     test('a status change alone notifies, without a notify flag', function (string $status, string $label) {
-        notifyPatch(['status' => $status])->assertOk();
+        // A direct close needs a reason (#74); ignored for in_progress.
+        notifyPatch(['status' => $status, 'close_reason' => 'resolved_elsewhere'])->assertOk();
 
         $protocol = $this->occurrence->fresh()->protocol;
         expect($this->whatsapp->sent)->toHaveCount(1)
@@ -88,7 +89,7 @@ describe('what notifies', function () {
     });
 
     test('status change and answer in the same save are one message', function () {
-        notifyPatch(['status' => 'resolved', 'admin_response' => 'Cano trocado.'])->assertOk();
+        notifyPatch(['status' => 'resolved', 'close_reason' => 'resolved_elsewhere', 'admin_response' => 'Cano trocado.'])->assertOk();
 
         expect($this->whatsapp->sent)->toHaveCount(1)
             ->and($this->whatsapp->lastText())
@@ -110,7 +111,7 @@ describe('what notifies', function () {
     });
 
     test('closing with a final answer notifies once', function () {
-        notifyPatch(['status' => 'closed', 'admin_response' => 'Encerrada a pedido do morador.'])->assertOk();
+        notifyPatch(['status' => 'closed', 'close_reason' => 'resolved_elsewhere', 'admin_response' => 'Encerrada a pedido do morador.'])->assertOk();
 
         expect($this->whatsapp->sent)->toHaveCount(1)
             ->and($this->whatsapp->lastText())->toContain('Status: *Encerrada*');

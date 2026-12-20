@@ -120,7 +120,9 @@ return [
     |
     */
 
-    'refresh_ttl' => env('JWT_REFRESH_TTL', 20160),
+    // Condominus (#21): 7 days from the login. The access token (`ttl`) stays at
+    // 60 min and the panel renews it via POST /v1/refresh inside this window.
+    'refresh_ttl' => (int) env('JWT_REFRESH_TTL', 10080),
 
     /*
     |--------------------------------------------------------------------------
@@ -167,8 +169,8 @@ return [
     */
 
     'persistent_claims' => [
-        // 'foo',
-        // 'bar',
+        // Keeps the subject lock (`lock_subject`) on refreshed tokens (#21).
+        'prv',
     ],
 
     /*

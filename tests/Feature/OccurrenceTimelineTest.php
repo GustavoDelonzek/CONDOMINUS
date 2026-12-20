@@ -63,7 +63,7 @@ describe('status machine', function () {
     ]);
 
     test('the resource exposes the allowed transitions', function () {
-        patchOccurrence(['status' => 'resolved'])
+        patchOccurrence(['status' => 'resolved', 'close_reason' => 'resolved_elsewhere'])
             ->assertOk()
             ->assertJsonPath('data.allowed_transitions', ['in_progress', 'closed']);
     });
@@ -127,7 +127,7 @@ describe('transitions through PATCH', function () {
 
     test('resolve stamps resolved_at, close stamps closed_at', function () {
         Carbon::setTestNow('2026-12-10 10:00:00');
-        patchOccurrence(['status' => 'resolved'])->assertOk()
+        patchOccurrence(['status' => 'resolved', 'close_reason' => 'resolved_elsewhere'])->assertOk()
             ->assertJsonPath('data.resolved_at', fn ($v) => $v !== null);
 
         Carbon::setTestNow('2026-12-11 10:00:00');
@@ -139,7 +139,7 @@ describe('transitions through PATCH', function () {
     });
 
     test('resolved -> in_progress reopens and clears resolved_at', function () {
-        patchOccurrence(['status' => 'resolved'])->assertOk();
+        patchOccurrence(['status' => 'resolved', 'close_reason' => 'resolved_elsewhere'])->assertOk();
         patchOccurrence(['status' => 'in_progress'])->assertOk();
 
         $occurrence = $this->occurrence->fresh();
@@ -272,7 +272,7 @@ describe('POST /occurrences/{id}/events', function () {
     });
 
     test('closing with a final answer still records the reply', function () {
-        patchOccurrence(['status' => 'closed', 'admin_response' => 'Duplicada da OC-1.'])->assertOk();
+        patchOccurrence(['status' => 'closed', 'close_reason' => 'duplicate', 'admin_response' => 'Duplicada da OC-1.'])->assertOk();
 
         expect(eventTypes($this->occurrence))->toBe(['created', 'status_changed', 'public_reply']);
     });
