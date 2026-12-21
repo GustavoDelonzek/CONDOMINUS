@@ -19,6 +19,7 @@ use App\Services\Announcements\AnnouncementSender;
 use App\Services\Reservations\ReservationLifecycleService;
 use Carbon\CarbonImmutable;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Facades\Cache;
 
 /*
 | FRONTEND#58: the bell of the panel. Notifications per user (Laravel's
@@ -295,7 +296,12 @@ describe('the bell endpoints', function () {
 });
 
 describe('the menu counters drop after the syndic acts', function () {
-    test('deciding a reservation or answering an occurrence drops the cached summary', function () {
+    test('deciding a reservation or answering an occurrence drops the cached summary', function (string $store) {
+        // The database store (the .env of development) does not create a
+        // missing key on increment: the version must move there too.
+        config(['cache.default' => $store]);
+        Cache::store($store)->flush();
+
         $reservation = notifReservation();
         $occurrence = notifOccurrence();
 
@@ -313,7 +319,7 @@ describe('the menu counters drop after the syndic acts', function () {
             'notify_resident' => false,
         ])->assertCreated();
         $this->client->getJson('/api/v1/dashboard/summary')->assertJsonPath('data.pending.occurrences.total', 0);
-    });
+    })->with(['array', 'database']);
 
     test('what comes from the bot still waits for the cache', function () {
         $this->client->getJson('/api/v1/dashboard/summary')->assertJsonPath('data.pending.occurrences.total', 0);
