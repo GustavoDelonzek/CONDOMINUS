@@ -85,6 +85,11 @@ function isolationRoutes(): array
         'announcements index' => ['GET', '/api/v1/announcements', null],
         'announcements store' => ['POST', '/api/v1/announcements', null],
         'announcements show' => ['GET', '/api/v1/announcements/{announcement}', Announcement::class],
+        // The bell (FRONTEND#58): a notification of B is covered in PanelNotificationTest.
+        'notifications index' => ['GET', '/api/v1/notifications', null],
+        'notifications unread count' => ['GET', '/api/v1/notifications/unread-count', null],
+        'notifications read all' => ['POST', '/api/v1/notifications/read-all', null],
+        'notification read' => ['PATCH', '/api/v1/notifications/{notification}/read', null],
     ];
 }
 

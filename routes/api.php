@@ -7,6 +7,7 @@ use App\Http\Controllers\CommonAreaController;
 use App\Http\Controllers\CondominiumController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MembershipController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OccurrenceController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReservationController;
@@ -62,6 +63,11 @@ Route::prefix('v1')->middleware([
             Route::get('dashboard/activity', [DashboardController::class, 'activity']);
             // Global search (⌘K): residents, units, occurrences and reservations (FRONTEND#62).
             Route::get('search', [SearchController::class, 'index']);
+            // The bell (FRONTEND#58): the user's notifications about this condominium.
+            Route::get('notifications', [NotificationController::class, 'index']);
+            Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount']);
+            Route::post('notifications/read-all', [NotificationController::class, 'markAllRead']);
+            Route::patch('notifications/{notification}/read', [NotificationController::class, 'markRead']);
             // Report of a period: per category and status, medians, rating (#32).
             Route::get('reports/occurrences', [ReportController::class, 'occurrences']);
 

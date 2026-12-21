@@ -83,7 +83,7 @@ class Occurrence extends Model
         });
 
         // Answered or moved on: it leaves the pending list of the panel's
-        // home and the menu counter at once (FRONTEND#61).
+        // home and the menu counter at once (FRONTEND#58, FRONTEND#61).
         static::updated(function (self $occurrence) {
             if ($occurrence->wasChanged(['status', 'first_response_at'])) {
                 DashboardService::forget($occurrence->condominium_id);

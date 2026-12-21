@@ -6,13 +6,15 @@ use App\Http\Requests\DashboardActivityRequest;
 use App\Http\Requests\DashboardSummaryRequest;
 use App\Http\Services\DashboardActivityService;
 use App\Http\Services\DashboardService;
+use App\Http\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 
 class DashboardController extends Controller
 {
     public function __construct(
         private readonly DashboardService $dashboardService,
-        private readonly DashboardActivityService $activityService
+        private readonly DashboardActivityService $activityService,
+        private readonly NotificationService $notificationService,
     ) {}
 
     /**
@@ -23,8 +25,13 @@ class DashboardController extends Controller
     {
         $validated = $request->validated();
 
+        // The bell's count is the user's and is never cached (FRONTEND#58): the
+        // panel reads it from the summary it already polls.
         return response()->json([
-            'data' => $this->dashboardService->summary($validated['membership'], $validated),
+            'data' => [
+                ...$this->dashboardService->summary($validated['membership'], $validated),
+                'notifications' => ['unread' => $this->notificationService->unreadCount($validated['membership'])],
+            ],
         ]);
     }
 

@@ -143,6 +143,7 @@ test('an empty condominium has zeros, no median and empty lists', function () {
                 'whatsapp' => ['status' => 'not_configured', 'connected' => false, 'disconnected_since' => null, 'checked_at' => null],
                 'condominium' => ['units' => 0, 'blocks' => 0],
                 'generated_at' => '2026-12-19T15:00:00.000000Z',
+                'notifications' => ['unread' => 0],
             ],
         ]);
 });

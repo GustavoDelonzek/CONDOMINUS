@@ -9,6 +9,7 @@ use App\Models\AnnouncementRecipient;
 use App\Models\Condominium;
 use App\Models\User;
 use App\Models\WhatsappInstance;
+use App\Services\Notifications\PanelNotifier;
 use App\Services\WhatsApp\OutgoingMessage;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +55,7 @@ class AnnouncementSender
     public function __construct(
         private readonly AnnouncementAudience $audience,
         private readonly AnnouncementConfirmation $confirmation,
+        private readonly PanelNotifier $notifier,
     ) {}
 
     /**
@@ -167,6 +169,7 @@ class AnnouncementSender
 
         if ($this->audience->optedOut($condominiumId, [$recipient->user_id]) !== []) {
             $recipient->update(['status' => AnnouncementRecipientStatus::OPTED_OUT]);
+            $this->notifier->announcementProgress($announcement);
 
             return 'skipped';
         }
@@ -174,6 +177,7 @@ class AnnouncementSender
         // Left the condominium, lost the phone or the unit since it was created.
         if (! $user || ! $user->phone_number || ! $this->audience->includes($announcement, $recipient->user_id)) {
             $recipient->update(['status' => AnnouncementRecipientStatus::FAILED, 'error' => 'not_eligible']);
+            $this->notifier->announcementProgress($announcement);
 
             return 'skipped';
         }
@@ -210,6 +214,9 @@ class AnnouncementSender
         SendWhatsAppMessages::dispatch($instanceName, [$message])
             ->onQueue('notifications')
             ->afterCommit();
+
+        // The last one out: the bell tells how many it reached (FRONTEND#58).
+        $this->notifier->announcementProgress($announcement);
 
         return 'sent';
     }
