@@ -3,6 +3,7 @@
 namespace App\Http\Services;
 
 use App\Enums\OccurrenceActor;
+use App\Enums\OccurrenceCategory;
 use App\Enums\OccurrenceEventType;
 use App\Enums\ReservationStatus;
 use App\Models\Announcement;
@@ -87,6 +88,8 @@ class DashboardActivityService
                 $actorType = $event->getAttribute('actor_type');
                 /** @var array<string, mixed> $payload */
                 $payload = $event->getAttribute('payload');
+                /** @var OccurrenceCategory|null $category */
+                $category = $occurrence?->getAttribute('category');
 
                 return [
                     'id' => "occurrence_event:{$event->getKey()}",
@@ -108,6 +111,8 @@ class DashboardActivityService
                         'id' => $occurrence?->id,
                         'protocol' => $occurrence?->protocol,
                         'title' => $occurrence?->title,
+                        // The front takes the category's prefix off the title.
+                        'category' => $category?->value,
                     ],
                 ];
             })

@@ -190,7 +190,7 @@ describe('activity', function () {
 
     it('lists what happened, newest first, with who did it', function () {
         $this->travelTo($this->now->subDays(3));
-        $occurrence = homeOccurrence(['title' => 'Vazamento na garagem', 'channel' => 'whatsapp']);
+        $occurrence = homeOccurrence(['title' => 'Vazamento na garagem', 'channel' => 'whatsapp', 'category' => 'maintenance']);
 
         $this->travelTo($this->now->subDays(2));
         $occurrence->events()->create([
@@ -265,6 +265,7 @@ describe('activity', function () {
                 'id' => $occurrence->id,
                 'protocol' => $occurrence->protocol,
                 'title' => 'Vazamento na garagem',
+                'category' => 'maintenance',
             ],
         ]);
     });
