@@ -123,7 +123,7 @@ it('goes from the onboarding to the occurrence, "Meus pedidos", the syndic and a
     // "Meus pedidos": the porter's occurrences, no reservations part.
     $replies = porterSays('sim', '2');
     expect(end($replies))->toContain('*Meus pedidos*')
-        ->toContain("1 - {$occurrence->protocol} · Segurança: Portão da garagem não fecha")
+        ->toContain("1 - {$occurrence->protocol} · Portão da garagem não fecha")
         ->not->toContain('reserva')
         ->not->toContain('RS-');
 

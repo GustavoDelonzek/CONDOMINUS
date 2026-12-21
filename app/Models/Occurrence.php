@@ -82,14 +82,16 @@ class Occurrence extends Model
     }
 
     /**
-     * "Vazamento: Água pingando no teto da garagem", the description cut
-     * at TITLE_EXCERPT characters, on one line.
+     * "Água pingando no teto da garagem": the description cut at
+     * TITLE_EXCERPT characters, on one line. The category is not repeated in
+     * it, since the panel shows it beside the title (FRONT #63); it is the
+     * title only when there is no description.
      */
     public static function titleFor(OccurrenceCategory $category, string $description): string
     {
         $excerpt = Str::limit(Str::squish($description), self::TITLE_EXCERPT, '…', preserveWords: true);
 
-        return $excerpt === '' ? $category->label() : "{$category->label()}: {$excerpt}";
+        return $excerpt === '' ? $category->label() : $excerpt;
     }
 
     /**
