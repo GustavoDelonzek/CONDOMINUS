@@ -6,6 +6,7 @@ use App\Enums\OccurrenceCategory;
 use App\Enums\OccurrenceStatus;
 use App\Models\Membership;
 use App\Models\Occurrence;
+use App\Support\DailySeries;
 use App\Support\ListingFilters;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -30,6 +31,11 @@ use Illuminate\Validation\ValidationException;
  * /dashboard/summary, so the same 30 days give the same numbers. Median
  * (percentile_cont) and mean side by side: one occurrence forgotten for
  * weeks pulls the mean, not the median.
+ *
+ * Each KPI is also given for the period of the same length right before
+ * (previous), to show the variation, and day by day (series), for the
+ * sparklines (FRONTEND#51). previous is null when the condominium has no
+ * occurrence created before the period: there is nothing to compare.
  *
  * Cached for CACHE_SECONDS per condominium and period, as the summary.
  */
@@ -96,12 +102,13 @@ class OccurrenceReportService
         // Exclusive: 00:00 of the day after the last one.
         $end = $last->addDay();
         $times = $this->times($condominiumId, $start, $end);
+        $days = self::days($first, $last);
 
         return [
             'period' => [
                 'from' => $first->toDateString(),
                 'to' => $last->toDateString(),
-                'days' => self::days($first, $last),
+                'days' => $days,
                 'timezone' => $timezone,
                 'starts_at' => $start->toJSON(),
                 'ends_at' => $end->toJSON(),
@@ -110,6 +117,8 @@ class OccurrenceReportService
             'first_response' => $times['first_response'],
             'resolution' => $times['resolution'],
             'rating' => $times['rating'],
+            'previous' => $this->previous($condominiumId, $first, $days),
+            'series' => $this->series($condominiumId, $timezone, $first, $days),
             'generated_at' => CarbonImmutable::now()->toJSON(),
         ];
     }
@@ -201,6 +210,74 @@ class OccurrenceReportService
                 'average' => $row->rating_average === null ? null : round((float) $row->rating_average, 2),
             ],
         ];
+    }
+
+    /**
+     * The same numbers for the $days days right before $first, or null when
+     * the condominium has no occurrence created before $first.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function previous(string $condominiumId, CarbonImmutable $first, int $days): ?array
+    {
+        $hasHistory = Occurrence::query()
+            ->where('condominium_id', $condominiumId)
+            ->where('created_at', '<', $first)
+            ->exists();
+
+        if (! $hasHistory) {
+            return null;
+        }
+
+        $start = $first->subDays($days);
+        $times = $this->times($condominiumId, $start, $first);
+
+        return [
+            'period' => [
+                'from' => $start->toDateString(),
+                'to' => $first->subDay()->toDateString(),
+                'days' => $days,
+                'starts_at' => $start->toJSON(),
+                'ends_at' => $first->toJSON(),
+            ],
+            'opened' => ['total' => $this->opened($condominiumId, $start, $first)['total']],
+            'first_response' => $times['first_response'],
+            'resolution' => $times['resolution'],
+            'rating' => $times['rating'],
+        ];
+    }
+
+    /**
+     * Day by day: occurrences created, first answered (with the median time
+     * to the first reply) and resolved (with the median time to the
+     * resolution), by the same rules as the totals.
+     *
+     * @return list<array<string, int|string|null>>
+     */
+    private function series(string $condominiumId, string $timezone, CarbonImmutable $first, int $days): array
+    {
+        $end = $first->addDays($days);
+        $scoped = fn () => Occurrence::query()->where('condominium_id', $condominiumId);
+
+        $opened = DailySeries::perDay($scoped(), 'created_at', $timezone, $first, $end);
+        $responded = DailySeries::perDay(
+            $scoped(), 'first_response_at', $timezone, $first, $end,
+            'extract(epoch from first_response_at - created_at)',
+        );
+        $resolved = DailySeries::perDay(
+            $scoped()->whereIn('status', [OccurrenceStatus::RESOLVED->value, OccurrenceStatus::CLOSED->value]),
+            'resolved_at', $timezone, $first, $end,
+            'extract(epoch from resolved_at - created_at)',
+        );
+
+        return array_map(fn (string $day) => [
+            'date' => $day,
+            'opened' => $opened[$day]['count'] ?? 0,
+            'first_response_count' => $responded[$day]['count'] ?? 0,
+            'first_response_median_seconds' => $responded[$day]['median_seconds'] ?? null,
+            'resolution_count' => $resolved[$day]['count'] ?? 0,
+            'resolution_median_seconds' => $resolved[$day]['median_seconds'] ?? null,
+        ], DailySeries::days($first, $days));
     }
 
     /** Days from $first to $last, both included; round() absorbs a DST hour. */
