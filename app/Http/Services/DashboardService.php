@@ -5,11 +5,13 @@ namespace App\Http\Services;
 use App\Bot\BotFlow;
 use App\Enums\OccurrenceStatus;
 use App\Enums\ReservationStatus;
+use App\Models\Block;
 use App\Models\BotConversation;
 use App\Models\Membership;
 use App\Models\MessageLog;
 use App\Models\Occurrence;
 use App\Models\Reservation;
+use App\Models\Unit;
 use App\Models\WhatsappInstance;
 use App\Support\DailySeries;
 use App\Support\ListingFilters;
@@ -107,6 +109,7 @@ class DashboardService
                 ],
             ],
             'whatsapp' => $this->whatsapp($condominiumId),
+            'condominium' => $this->structure($condominiumId),
             'generated_at' => $now->toJSON(),
         ];
     }
@@ -414,6 +417,20 @@ class DashboardService
             'connected' => $instance?->isConnected() ?? false,
             'disconnected_since' => $instance?->disconnected_at?->toJSON(),
             'checked_at' => $instance?->status_checked_at?->toJSON(),
+        ];
+    }
+
+    /**
+     * Size of the condominium, under its name in the panel's menu
+     * ("48 unidades · 2 blocos", FRONTEND#60). Soft-deleted ones are out.
+     *
+     * @return array{units: int, blocks: int}
+     */
+    private function structure(string $condominiumId): array
+    {
+        return [
+            'units' => Unit::where('condominium_id', $condominiumId)->count(),
+            'blocks' => Block::where('condominium_id', $condominiumId)->count(),
         ];
     }
 

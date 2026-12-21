@@ -3,6 +3,7 @@
 use App\Bot\BotFlow;
 use App\Bot\ConversationOutcome;
 use App\Http\Enums\EnumRoleUser;
+use App\Models\Block;
 use App\Models\BotConversation;
 use App\Models\CommonArea;
 use App\Models\Condominium;
@@ -139,6 +140,7 @@ test('an empty condominium has zeros, no median and empty lists', function () {
                     'reservations' => ['total' => 0, 'items' => []],
                 ],
                 'whatsapp' => ['status' => 'not_configured', 'connected' => false, 'disconnected_since' => null, 'checked_at' => null],
+                'condominium' => ['units' => 0, 'blocks' => 0],
                 'generated_at' => '2026-12-19T15:00:00.000000Z',
             ],
         ]);
@@ -430,6 +432,19 @@ test('a condominium with bot conversations before the period has a previous', fu
         ->assertOk()
         ->assertJsonPath('data.kpis.previous.bot.conversations', 0)
         ->assertJsonPath('data.kpis.previous.occurrences.median_first_response_seconds', null);
+});
+
+test('condominium has the number of units and blocks, without deleted ones nor other condominiums (FRONTEND#60)', function () {
+    $blocks = Block::factory()->count(3)->create(['condominium_id' => $this->condo->id]);
+    $blocks->first()->delete();
+    $units = Unit::factory()->count(5)->create(['condominium_id' => $this->condo->id, 'block_id' => $blocks->last()->id]);
+    $units->first()->delete();
+    $otherBlock = Block::factory()->create(['condominium_id' => $this->other->id]);
+    Unit::factory()->count(2)->create(['condominium_id' => $this->other->id, 'block_id' => $otherBlock->id]);
+
+    $this->client->getJson('/api/v1/dashboard/summary')
+        ->assertOk()
+        ->assertJsonPath('data.condominium', ['units' => 4, 'blocks' => 2]);
 });
 
 test('whatsapp state comes from the stored instance', function (string $status, bool $connected) {
