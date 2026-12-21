@@ -6,6 +6,7 @@ use App\Enums\OccurrenceActor;
 use App\Enums\OccurrenceCategory;
 use App\Enums\OccurrenceEventType;
 use App\Enums\OccurrenceStatus;
+use App\Http\Services\DashboardService;
 use App\Models\Concerns\BelongsToCondominium;
 use App\Models\Concerns\HasProtocolNumber;
 use App\Support\ProtocolNumber;
@@ -58,6 +59,7 @@ class Occurrence extends Model
      * Without a title or a priority, they come from the category and the
      * description (#40). Every occurrence starts its timeline with a
      * "created" event (#39), credited to the resident it belongs to.
+     * Answering one drops the cached summary of the panel (FRONTEND#61).
      */
     protected static function booted(): void
     {
@@ -79,17 +81,27 @@ class Occurrence extends Model
                 ],
             ]);
         });
+
+        // Answered or moved on: it leaves the pending list of the panel's
+        // home and the menu counter at once (FRONTEND#58, FRONTEND#61).
+        static::updated(function (self $occurrence) {
+            if ($occurrence->wasChanged(['status', 'first_response_at'])) {
+                DashboardService::forget($occurrence->condominium_id);
+            }
+        });
     }
 
     /**
-     * "Vazamento: Água pingando no teto da garagem", the description cut
-     * at TITLE_EXCERPT characters, on one line.
+     * "Água pingando no teto da garagem": the description cut at
+     * TITLE_EXCERPT characters, on one line. The category is not repeated in
+     * it, since the panel shows it beside the title (FRONT #63); it is the
+     * title only when there is no description.
      */
     public static function titleFor(OccurrenceCategory $category, string $description): string
     {
         $excerpt = Str::limit(Str::squish($description), self::TITLE_EXCERPT, '…', preserveWords: true);
 
-        return $excerpt === '' ? $category->label() : "{$category->label()}: {$excerpt}";
+        return $excerpt === '' ? $category->label() : $excerpt;
     }
 
     /**

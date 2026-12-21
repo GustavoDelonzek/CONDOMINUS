@@ -7,10 +7,12 @@ use App\Http\Controllers\CommonAreaController;
 use App\Http\Controllers\CondominiumController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MembershipController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OccurrenceController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\ResidentController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\WhatsAppController;
 use App\Http\Controllers\WhatsAppInstanceController;
@@ -57,6 +59,15 @@ Route::prefix('v1')->middleware([
         ])->group(function () {
             // Home of the panel: pending block, KPIs and WhatsApp state (#32).
             Route::get('dashboard/summary', [DashboardController::class, 'summary']);
+            // What happened lately, for "Atividade recente" (FRONTEND#61).
+            Route::get('dashboard/activity', [DashboardController::class, 'activity']);
+            // Global search (⌘K): residents, units, occurrences and reservations (FRONTEND#62).
+            Route::get('search', [SearchController::class, 'index']);
+            // The bell (FRONTEND#58): the user's notifications about this condominium.
+            Route::get('notifications', [NotificationController::class, 'index']);
+            Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount']);
+            Route::post('notifications/read-all', [NotificationController::class, 'markAllRead']);
+            Route::patch('notifications/{notification}/read', [NotificationController::class, 'markRead']);
             // Report of a period: per category and status, medians, rating (#32).
             Route::get('reports/occurrences', [ReportController::class, 'occurrences']);
 

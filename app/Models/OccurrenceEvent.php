@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\OccurrenceActor;
 use App\Enums\OccurrenceEventType;
+use App\Services\Notifications\PanelNotifier;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -50,6 +51,11 @@ class OccurrenceEvent extends Model
     {
         static::updating(function () {
             throw new LogicException('Occurrence events are append-only.');
+        });
+
+        // A new occurrence or the resident's information: the bell of the panel (FRONTEND#58).
+        static::created(function (self $event) {
+            app(PanelNotifier::class)->occurrenceEvent($event);
         });
     }
 

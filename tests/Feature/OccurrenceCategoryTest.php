@@ -69,7 +69,11 @@ describe('categories', function () {
 
         expect($occurrence->fresh())
             ->priority->toBe('high')
-            ->title->toBe('Segurança: Portão da garagem aberto a noite toda');
+            ->title->toBe('Portão da garagem aberto a noite toda');
+    });
+
+    it('titles an occurrence without a description with the category label', function () {
+        expect(Occurrence::titleFor(OccurrenceCategory::LEAK, "  \n "))->toBe('Vazamento');
     });
 
     it('keeps a priority and a title that were given', function () {
@@ -85,8 +89,8 @@ describe('categories', function () {
     it('cuts a long description in the title', function () {
         $title = Occurrence::titleFor(OccurrenceCategory::OTHER, str_repeat('palavra ', 20));
 
-        expect(mb_strlen($title))->toBeLessThanOrEqual(mb_strlen('Outros: ') + Occurrence::TITLE_EXCERPT + 1)
-            ->and($title)->toStartWith('Outros: palavra')->toEndWith('…');
+        expect(mb_strlen($title))->toBeLessThanOrEqual(Occurrence::TITLE_EXCERPT + 1)
+            ->and($title)->toStartWith('palavra')->toEndWith('…');
     });
 
     it('accepts every category of the enum in the database', function () {
@@ -116,7 +120,7 @@ describe('categories', function () {
             ->assertOk()
             ->assertJsonPath('data.0.category', 'common_areas')
             ->assertJsonPath('data.0.category_label', 'Áreas comuns')
-            ->assertJsonPath('data.0.title', 'Áreas comuns: Piscina suja')
+            ->assertJsonPath('data.0.title', 'Piscina suja')
             ->assertJsonPath('data.0.channel', 'panel');
     });
 });
@@ -140,7 +144,8 @@ describe('bot flow', function () {
             ->category->toBe(OccurrenceCategory::SECURITY)
             ->channel->toBe('whatsapp')
             ->priority->toBe('high')
-            ->title->toBe('Segurança: Portão da garagem aberto')
+            // The category is already shown beside the title, so it is not repeated in it (FRONT #63).
+            ->title->toBe('Portão da garagem aberto')
             ->description->toBe('Portão da garagem aberto')
             ->and(Occurrence::sole()->events()->sole()->type->value)->toBe('created');
     });

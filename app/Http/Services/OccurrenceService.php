@@ -24,6 +24,7 @@ use App\Services\Occurrences\OccurrenceRating;
 use App\Services\WhatsApp\OutgoingMessage;
 use App\Support\ListingFilters;
 use App\Support\ProtocolNumber;
+use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -39,6 +40,9 @@ class OccurrenceService
 {
     /** Characters of the description repeated in the message to the syndic. */
     private const SYNDIC_EXCERPT = 200;
+
+    /** Failure reason of a notice with no one to send it to: no channel (#95). */
+    public const NO_RECIPIENT = 'no_recipient';
 
     public function __construct(private readonly OccurrenceRating $rating) {}
 
@@ -141,7 +145,7 @@ class OccurrenceService
 
             if ($answer !== '') {
                 $this->assertAcceptsReplies($wasClosed);
-                $reply = $this->addPublicReply($occurrence, $answer, $actor);
+                $reply = $this->addPublicReply($occurrence, $answer, $actor, countsNow: ! $this->wantsNotification($data));
             }
 
             return [$statusEvent, $reply];
@@ -237,7 +241,9 @@ class OccurrenceService
         $type = OccurrenceEventType::from($data['type']);
         $body = trim($data['body']);
 
-        $event = DB::transaction(function () use ($occurrence, $type, $body, $actor) {
+        $notify = $this->wantsNotification($data);
+
+        $event = DB::transaction(function () use ($occurrence, $type, $body, $actor, $notify) {
             $this->lock($occurrence);
 
             if ($type === OccurrenceEventType::PUBLIC_REPLY) {
@@ -245,11 +251,11 @@ class OccurrenceService
             }
 
             return $type === OccurrenceEventType::PUBLIC_REPLY
-                ? $this->addPublicReply($occurrence, $body, $actor)
+                ? $this->addPublicReply($occurrence, $body, $actor, countsNow: ! $notify)
                 : $this->record($occurrence, OccurrenceEventType::INTERNAL_NOTE, $actor, $body);
         });
 
-        if ($type === OccurrenceEventType::PUBLIC_REPLY && $this->wantsNotification($data)) {
+        if ($type === OccurrenceEventType::PUBLIC_REPLY && $notify) {
             $this->notifyResident($occurrence, [$event], $body);
         }
 
@@ -366,20 +372,41 @@ class OccurrenceService
     }
 
     /**
-     * admin_response/responded_at stay as "last public reply" for the
-     * current inbox; first_response_at is written once (response time).
+     * The reply goes into the timeline at once. It only counts as an answer
+     * (admin_response/responded_at = last answer, first_response_at written
+     * once, for the response time) when the resident gets it (#95): see
+     * countReply(). With the notice switched off there is nothing to wait
+     * for, so $countsNow counts it right away.
      */
-    private function addPublicReply(Occurrence $occurrence, string $body, ?User $actor): OccurrenceEvent
+    private function addPublicReply(Occurrence $occurrence, string $body, ?User $actor, bool $countsNow): OccurrenceEvent
     {
-        $now = now();
+        $reply = $this->record($occurrence, OccurrenceEventType::PUBLIC_REPLY, $actor, $body);
 
+        if ($countsNow) {
+            $this->countReply($occurrence, $reply, $reply->created_at);
+        }
+
+        return $reply;
+    }
+
+    /**
+     * A public reply becomes the occurrence's answer (#95): when the
+     * message to the resident was accepted by WhatsApp, when there is no
+     * one to send it to (no_recipient: no channel, nothing to wait for) or
+     * when the syndic chose not to send it. A reply whose message failed
+     * leaves the occurrence awaiting an answer: unanswered counters,
+     * "Sem resposta" filter, deadline and response-time report.
+     *
+     * first_response_at keeps the first time it counted; responded_at and
+     * admin_response follow the reply that counted last.
+     */
+    private function countReply(Occurrence $occurrence, OccurrenceEvent $reply, DateTimeInterface $at): void
+    {
         $occurrence->update([
-            'admin_response' => $body,
-            'responded_at' => $now,
-            'first_response_at' => $occurrence->first_response_at ?? $now,
+            'first_response_at' => $occurrence->first_response_at ?? $at,
+            'admin_response' => $reply->body,
+            'responded_at' => $at,
         ]);
-
-        return $this->record($occurrence, OccurrenceEventType::PUBLIC_REPLY, $actor, $body);
     }
 
     /**
@@ -412,7 +439,8 @@ class OccurrenceService
      */
     private function lock(Occurrence $occurrence): void
     {
-        $locked = Occurrence::whereKey($occurrence->id)->lockForUpdate()->firstOrFail();
+        // withTrashed: the outcome of a notice still lands on a deleted occurrence.
+        $locked = Occurrence::withTrashed()->whereKey($occurrence->id)->lockForUpdate()->firstOrFail();
         $occurrence->setRawAttributes($locked->getAttributes(), true);
     }
 
@@ -450,16 +478,37 @@ class OccurrenceService
             ]);
         }
 
-        return $this->record(
-            $occurrence,
-            $sent ? OccurrenceEventType::NOTIFICATION_SENT : OccurrenceEventType::NOTIFICATION_FAILED,
-            null,
-            payload: array_filter([
-                'events' => $triggerIds,
-                'message_log_id' => $messageLogId,
-                'reason' => $reason,
-            ], fn ($value) => $value !== null),
-        );
+        return DB::transaction(function () use ($occurrence, $sent, $triggerIds, $messageLogId, $reason) {
+            $this->lock($occurrence);
+
+            $event = $this->record(
+                $occurrence,
+                $sent ? OccurrenceEventType::NOTIFICATION_SENT : OccurrenceEventType::NOTIFICATION_FAILED,
+                null,
+                payload: array_filter([
+                    'events' => $triggerIds,
+                    'message_log_id' => $messageLogId,
+                    'reason' => $reason,
+                ], fn ($value) => $value !== null),
+            );
+
+            // The answer counts now, at the time it was accepted (#95).
+            $replyIds = array_values(array_filter($triggerIds, fn ($id) => Str::isUuid($id)));
+
+            if (($sent || $reason === self::NO_RECIPIENT) && $replyIds !== []) {
+                $replies = OccurrenceEvent::query()
+                    ->where('occurrence_id', $occurrence->id)
+                    ->whereKey($replyIds)
+                    ->where('type', OccurrenceEventType::PUBLIC_REPLY)
+                    ->get();
+
+                foreach ($replies as $reply) {
+                    $this->countReply($occurrence, $reply, $event->created_at);
+                }
+            }
+
+            return $event;
+        });
     }
 
     /**
@@ -485,7 +534,7 @@ class OccurrenceService
         $user = $occurrence->user()->first();
 
         if (! $user?->phone_number) {
-            $this->recordNotification($occurrence, false, $triggerIds, reason: 'no_recipient', error: 'Resident not found or without a phone number.');
+            $this->recordNotification($occurrence, false, $triggerIds, reason: self::NO_RECIPIENT, error: 'Resident not found or without a phone number.');
 
             return;
         }

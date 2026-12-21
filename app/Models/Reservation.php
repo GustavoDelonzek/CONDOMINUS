@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Enums\ReservationStatus;
+use App\Http\Services\DashboardService;
 use App\Models\Concerns\BelongsToCondominium;
 use App\Models\Concerns\HasProtocolNumber;
+use App\Services\Notifications\PanelNotifier;
 use App\Support\ProtocolNumber;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -51,6 +53,33 @@ class Reservation extends Model
             'canceled_at' => 'datetime',
             'reminder_sent_at' => 'datetime',
         ];
+    }
+
+    /**
+     * A change of status drops the cached summary of the panel, so the
+     * pending list of the home and the menu counter follow the syndic's
+     * decision at once (FRONTEND#61, FRONTEND#58). The bell of the panel
+     * (FRONTEND#58): a request waiting for approval, a completed or
+     * canceled reservation.
+     */
+    protected static function booted(): void
+    {
+        static::created(function (self $reservation) {
+            app(PanelNotifier::class)->reservationRequested($reservation);
+        });
+
+        static::updated(function (self $reservation) {
+            if (! $reservation->wasChanged('status')) {
+                return;
+            }
+
+            DashboardService::forget($reservation->condominium_id);
+
+            $previous = ReservationStatus::tryFrom((string) $reservation->getOriginal('status'));
+            if ($previous !== null) {
+                app(PanelNotifier::class)->reservationStatusChanged($reservation, $previous);
+            }
+        });
     }
 
     public function statusEnum(): ReservationStatus
