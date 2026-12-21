@@ -57,6 +57,8 @@ Route::prefix('v1')->middleware([
         ])->group(function () {
             // Home of the panel: pending block, KPIs and WhatsApp state (#32).
             Route::get('dashboard/summary', [DashboardController::class, 'summary']);
+            // What happened lately, for "Atividade recente" (FRONTEND#61).
+            Route::get('dashboard/activity', [DashboardController::class, 'activity']);
             // Report of a period: per category and status, medians, rating (#32).
             Route::get('reports/occurrences', [ReportController::class, 'occurrences']);
 

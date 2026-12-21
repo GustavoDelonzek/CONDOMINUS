@@ -145,12 +145,13 @@ class AnnouncementService
 
     /**
      * Recipients per status, as the panel shows them (a sent message that
-     * failed is failed), and how many confirmed the reading.
+     * failed is failed), and how many confirmed the reading. Also read by
+     * the activity of the panel's home (FRONTEND#61).
      *
      * @param  Builder<Announcement>  $query
      * @return Builder<Announcement>
      */
-    private function withCounts(Builder $query): Builder
+    public function withCounts(Builder $query): Builder
     {
         $failed = [MessageStatus::FAILED->value];
 

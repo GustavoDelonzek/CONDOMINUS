@@ -109,6 +109,7 @@ test('an empty condominium has zeros, no median and empty lists', function () {
                     'from' => '2026-11-20T03:00:00.000000Z',
                     'to' => '2026-12-19T15:00:00.000000Z',
                     'date_from' => '2026-11-20',
+                    'date_to' => '2026-12-19',
                     'timezone' => 'America/Sao_Paulo',
                 ],
                 'kpis' => [
@@ -120,7 +121,7 @@ test('an empty condominium has zeros, no median and empty lists', function () {
                         'responded_in_period' => 0,
                         'rating' => ['requested' => 0, 'count' => 0, 'satisfied' => 0, 'average' => null],
                     ],
-                    'reservations' => ['pending' => 0],
+                    'reservations' => ['pending' => 0, 'oldest_pending_at' => null],
                     'bot' => ['conversations' => 0, 'completed' => 0, 'messages_received' => 0],
                     // No occurrence nor conversation before the period: nothing to compare.
                     'previous' => null,
@@ -274,6 +275,8 @@ test('pending occurrences are the unanswered open ones, the oldest first', funct
             'priority' => 'high',
             'created_at' => '2026-12-16T15:00:00.000000Z',
             'age_seconds' => 3 * 86400,
+            'resident' => ['id' => $oldest->user_id, 'name' => $oldest->user->full_name],
+            'location' => "{$oldest->unit->block->name} - {$oldest->unit->number}",
         ]);
 });
 

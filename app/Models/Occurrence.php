@@ -6,6 +6,7 @@ use App\Enums\OccurrenceActor;
 use App\Enums\OccurrenceCategory;
 use App\Enums\OccurrenceEventType;
 use App\Enums\OccurrenceStatus;
+use App\Http\Services\DashboardService;
 use App\Models\Concerns\BelongsToCondominium;
 use App\Models\Concerns\HasProtocolNumber;
 use App\Support\ProtocolNumber;
@@ -58,6 +59,7 @@ class Occurrence extends Model
      * Without a title or a priority, they come from the category and the
      * description (#40). Every occurrence starts its timeline with a
      * "created" event (#39), credited to the resident it belongs to.
+     * Answering one drops the cached summary of the panel (FRONTEND#61).
      */
     protected static function booted(): void
     {
@@ -78,6 +80,14 @@ class Occurrence extends Model
                     'priority' => $occurrence->priority,
                 ],
             ]);
+        });
+
+        // Answered or moved on: it leaves the pending list of the panel's
+        // home and the menu counter at once (FRONTEND#61).
+        static::updated(function (self $occurrence) {
+            if ($occurrence->wasChanged(['status', 'first_response_at'])) {
+                DashboardService::forget($occurrence->condominium_id);
+            }
         });
     }
 

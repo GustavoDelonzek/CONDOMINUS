@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ReservationStatus;
+use App\Http\Services\DashboardService;
 use App\Models\Concerns\BelongsToCondominium;
 use App\Models\Concerns\HasProtocolNumber;
 use App\Support\ProtocolNumber;
@@ -40,6 +41,20 @@ class Reservation extends Model
     public static function protocolKind(): string
     {
         return ProtocolNumber::RESERVATION;
+    }
+
+    /**
+     * Decided, canceled or expired: a pending one leaves the panel's home
+     * and the menu counter at once, not when the cached summary runs out
+     * (FRONTEND#61).
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (self $reservation) {
+            if ($reservation->wasChanged('status')) {
+                DashboardService::forget($reservation->condominium_id);
+            }
+        });
     }
 
     protected function casts(): array
