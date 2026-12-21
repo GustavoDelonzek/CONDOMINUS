@@ -77,7 +77,7 @@ function notifReservation(string $status = 'pending', array $attributes = []): R
 /** @return \Illuminate\Support\Collection<int, DatabaseNotification> */
 function notifOf(User $user)
 {
-    return DatabaseNotification::query()->where('notifiable_id', $user->id)->orderBy('created_at')->get();
+    return DatabaseNotification::query()->where('notifiable_id', $user->id)->orderBy('created_at')->orderBy('id')->get();
 }
 
 describe('what is notified', function () {
@@ -119,9 +119,11 @@ describe('what is notified', function () {
         ])->assertCreated();
 
         $notifications = notifOf($this->syndic);
-        expect($notifications->pluck('type')->all())->toBe([PanelNotification::OCCURRENCE_CREATED, PanelNotification::OCCURRENCE_RESIDENT_REPLIED])
-            ->and($notifications->last()->data['title'])->toBe("Ana Ribeiro respondeu {$occurrence->protocol}")
-            ->and($notifications->last()->data['body'])->toBe('“O elevador parou de novo hoje cedo, com duas pessoas dentro.”');
+        expect($notifications->pluck('type')->all())->toBe([PanelNotification::OCCURRENCE_CREATED, PanelNotification::OCCURRENCE_RESIDENT_REPLIED]);
+
+        $reply = $notifications->firstWhere('type', PanelNotification::OCCURRENCE_RESIDENT_REPLIED);
+        expect($reply->data['title'])->toBe("Ana Ribeiro respondeu {$occurrence->protocol}")
+            ->and($reply->data['body'])->toBe('“O elevador parou de novo hoje cedo, com duas pessoas dentro.”');
     });
 
     test('a reservation waiting for approval is notified, one confirmed at once or a block is not', function () {
@@ -231,6 +233,16 @@ describe('the bell endpoints', function () {
         $this->client->getJson('/api/v1/notifications/unread-count')
             ->assertOk()
             ->assertJsonPath('data.unread', 2);
+    });
+
+    test('notifications born in the same second are listed in the order they happened', function () {
+        // The clock is frozen: every created_at is the same, so only the id
+        // (UUID v7, time-ordered) can tell which came last.
+        $occurrences = collect(range(1, 5))->map(fn (int $i) => notifOccurrence(['description' => "Ocorrência número {$i}."]));
+
+        $listed = collect($this->client->getJson('/api/v1/notifications')->assertOk()->json('data'))->pluck('subject.id')->all();
+
+        expect($listed)->toBe($occurrences->reverse()->pluck('id')->values()->all());
     });
 
     test('mark one as read, filter the unread ones, and mark all', function () {
