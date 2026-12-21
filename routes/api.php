@@ -11,6 +11,7 @@ use App\Http\Controllers\OccurrenceController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReservationController;
 use App\Http\Controllers\ResidentController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\UnitController;
 use App\Http\Controllers\WhatsAppController;
 use App\Http\Controllers\WhatsAppInstanceController;
@@ -59,6 +60,8 @@ Route::prefix('v1')->middleware([
             Route::get('dashboard/summary', [DashboardController::class, 'summary']);
             // What happened lately, for "Atividade recente" (FRONTEND#61).
             Route::get('dashboard/activity', [DashboardController::class, 'activity']);
+            // Global search (⌘K): residents, units, occurrences and reservations (FRONTEND#62).
+            Route::get('search', [SearchController::class, 'index']);
             // Report of a period: per category and status, medians, rating (#32).
             Route::get('reports/occurrences', [ReportController::class, 'occurrences']);
 
