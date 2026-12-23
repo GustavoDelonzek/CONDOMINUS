@@ -104,7 +104,9 @@ it('runs twice without duplicating anything', function () {
     expect(demoCounts())->toBe($first);
 });
 
-it('keeps the history on another day and brings back the reservations ahead', function () {
+it('keeps the history on another day and brings back the reservations ahead', function (string $time) {
+    // At any hour of the day: it used to fail from 21:00 to midnight (#106).
+    Carbon::setTestNow(CarbonImmutable::now(DemoSeeder::TIMEZONE)->setTimeFromTimeString($time)->utc());
     Queue::fake();
     $this->seed(DemoSeeder::class);
     $first = demoCounts();
@@ -123,7 +125,7 @@ it('keeps the history on another day and brings back the reservations ahead', fu
     // A pending one is made "now": it lasts the full 48h.
     Reservation::where('status', 'pending')->where('start_time', '>', now())->get()
         ->each(fn (Reservation $r) => expect($r->created_at->gt(now()->subHour()))->toBeTrue());
-});
+})->with(['00:02', '10:00', '20:30', '21:30', '23:30']);
 
 it('moves a refreshed reservation off a period someone already holds', function () {
     Queue::fake();
