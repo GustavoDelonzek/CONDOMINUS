@@ -199,6 +199,15 @@ normal há algumas semanas (número novo tem mais chance de bloqueio).
    curl -s -X DELETE http://127.0.0.1:8080/instance/delete/condo-<id> -H "apikey: $KEY"
    ```
 
+   Instância criada antes da #97 ainda recebe mensagens de grupos. Antes de
+   conectar o chip, ligue o filtro nela (as novas já nascem com ele):
+
+   ```bash
+   curl -s -X POST http://127.0.0.1:8080/settings/set/condo-<id> \
+     -H "apikey: $KEY" -H 'Content-Type: application/json' \
+     -d '{"rejectCall":false,"groupsIgnore":true,"alwaysOnline":false,"readMessages":false,"readStatus":false,"syncFullHistory":false}'
+   ```
+
    A linha de outro condomínio no banco pode ficar: ela não atrapalha o
    teste. Só não espere que aquele condomínio reconecte pelo painel, porque
    o painel não recria na Evolution uma instância que o banco já conhece. O
