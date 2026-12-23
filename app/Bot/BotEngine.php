@@ -17,7 +17,6 @@ use App\Models\BotConversation;
 use App\Models\Membership;
 use App\Models\Unit;
 use App\Services\Announcements\AnnouncementConfirmation;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -329,7 +328,7 @@ class BotEngine
             $conversation->startFlow($transition->flow);
         }
         if ($transition->goalReached) {
-            $conversation->goal_reached_at = CarbonImmutable::now();
+            $conversation->reachGoal();
         }
         if ($transition->unitId) {
             $conversation->unit_id = $transition->unitId;

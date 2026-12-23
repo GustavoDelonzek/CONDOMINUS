@@ -347,8 +347,13 @@ scripts/db-restore.sh backup/condominus_….dump         # pede confirmação; -
       | `resident_messages`, `invalid_inputs` | mensagens e erros a partir da escolha, inclusive ela |
       | `seconds_before_task` | da abertura da conversa até a escolha: menu, primeiro acesso ou pausa desde a tarefa anterior |
 
-      Em "Meus pedidos", ver o status já conta como `completed`, e o tempo vai
-      até ele aparecer, a não ser que o participante siga para outra ação.
+      Em "Meus pedidos", ver o status já conta como `completed`, e o tempo e as
+      mensagens vão até ele aparecer. Só seguem adiante quando o participante
+      conclui outra ação (informação adicionada, reserva cancelada) ou ela é
+      recusada; começar uma e desistir não conta.
+      Se *síndico* for digitado no meio de uma tarefa, essa mensagem conta na
+      tarefa deixada, não na nova. Em `rating` (a pergunta parte do bot), o tempo
+      até a primeira resposta está em `seconds_before_task`.
       Tarefas feitas antes desta medição saem com as medidas em branco e ficam
       fora das médias.
 - [ ] `scripts/db-backup.sh depois-PXX` e cópia dos dumps e exports para fora

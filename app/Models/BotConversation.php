@@ -16,7 +16,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 
 /**
- * One attempt at a task in the WhatsApp bot (#43): it starts at the menu
+ * One attempt at a task in the WhatsApp bot (#43): it opens at the menu
+ * (the task itself is measured from its choice, see startFlow())
  * and ends when the flow is completed, cancelled, handed off or left idle
  * for TIMEOUT_MINUTES. The next message then opens a new conversation.
  *
@@ -134,6 +135,14 @@ class BotConversation extends Model
         $this->flow = $flow;
     }
 
+    /** What the resident came for was just delivered (#99): the task may end here. */
+    public function reachGoal(): void
+    {
+        $this->goal_reached_at = CarbonImmutable::now();
+        $this->goal_message_count = $this->message_count;
+        $this->goal_invalid_count = $this->invalid_input_count;
+    }
+
     /**
      * Answers collected so far in the flow. Always a JSON object in the
      * database, also when empty: json_encode([]) would write an array.
@@ -181,6 +190,10 @@ class BotConversation extends Model
             default => $now,
         };
         $this->updated_at = $now;
+        if (! $done) {
+            $this->goal_message_count = null;
+            $this->goal_invalid_count = null;
+        }
 
         $attributes = $this->getDirty();
         $query = static::query()->whereKey($this->getKey())->whereNull('ended_at');

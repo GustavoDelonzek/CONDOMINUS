@@ -35,8 +35,8 @@ use Illuminate\Support\Str;
  * conversation opened, often at the end of the previous task. All of them
  * but started_at are blank in tasks older than this measure, and blank
  * values are left out of the means and sums. Looking at a request in
- * "Meus pedidos" is completed when its status is shown, and ends there if
- * the resident does nothing else with it (#99).
+ * "Meus pedidos" is completed when its status is shown, and ends there, in
+ * time and counts, unless another action is concluded after it (#99).
  *
  * The "conversation" and "attempt" numbers are relative to the export:
  * they count only the conversations inside the filters (--from, --to,
@@ -144,7 +144,7 @@ class TelemetryExport
             ->with('condominium:id,timezone')
             ->orderByRaw(self::START)
             ->orderBy('id')
-            ->get(['id', 'condominium_id', 'user_id', 'flow', 'outcome', 'message_count', 'invalid_input_count', 'flow_message_offset', 'flow_invalid_offset', 'started_at', 'flow_started_at', 'last_activity_at', 'ended_at']);
+            ->get(['id', 'condominium_id', 'user_id', 'flow', 'outcome', 'message_count', 'invalid_input_count', 'flow_message_offset', 'flow_invalid_offset', 'goal_message_count', 'goal_invalid_count', 'started_at', 'flow_started_at', 'last_activity_at', 'ended_at']);
 
         $attempts = [];
         $number = 0;
@@ -159,7 +159,7 @@ class TelemetryExport
 
                 $start = $c->flow_started_at ?? $c->started_at;
                 $measured = $c->flow === null || $c->flow_started_at !== null;
-                $lastActivity = $c->last_activity_at->min($c->ended_at);
+                $duration = $this->seconds($start, $c->ended_at);
 
                 return [
                     'participant' => $this->pseudonym($key),
@@ -170,10 +170,10 @@ class TelemetryExport
                     'started_at' => $start->setTimezone($timezone)->toIso8601String(),
                     'ended_at' => $c->ended_at->setTimezone($timezone)->toIso8601String(),
                     'outcome' => $c->outcome->value,
-                    'resident_messages' => $measured ? $c->message_count - $c->flow_message_offset : '',
-                    'invalid_inputs' => $measured ? $c->invalid_input_count - $c->flow_invalid_offset : '',
-                    'duration_seconds' => $measured ? $this->seconds($start, $c->ended_at) : '',
-                    'active_seconds' => $measured ? $this->seconds($start, $lastActivity) : '',
+                    'resident_messages' => $measured ? ($c->goal_message_count ?? $c->message_count) - $c->flow_message_offset : '',
+                    'invalid_inputs' => $measured ? ($c->goal_invalid_count ?? $c->invalid_input_count) - $c->flow_invalid_offset : '',
+                    'duration_seconds' => $measured ? $duration : '',
+                    'active_seconds' => $measured ? min($duration, $this->seconds($start, $c->last_activity_at)) : '',
                     'seconds_before_task' => $c->flow_started_at ? $this->seconds($c->started_at, $c->flow_started_at) : '',
                 ];
             })

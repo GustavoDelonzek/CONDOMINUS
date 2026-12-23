@@ -182,10 +182,24 @@ describe('reading the status of a request (#99)', function () {
             ->and(BotConversation::open()->sole()->flow)->toBe(BotFlow::HANDOFF);
     });
 
+    it('counts no message nor mistake from after the status', function (string ...$after) {
+        taskSays(10, 'oi', '3', '77', '1', ...$after);
+        taskLeftIdle();
+
+        expect(exportedTasks()->sole())
+            ->outcome->toBe('completed')->duration_seconds->toBe(20)
+            ->resident_messages->toBe(3)->invalid_inputs->toBe(1);
+    })->with([
+        'just stops' => [],
+        'menu' => ['menu'],
+        'a mistake, then "Encerrar consulta"' => ['9', '3'],
+        'gives up adding information' => ['1', 'menu'],
+    ]);
+
     it('goes on until the information is added, when the resident adds some', function () {
         taskSays(10, 'oi', '3', '1', '1', 'Está pingando mais');
 
-        expect(exportedTasks()->sole())->outcome->toBe('completed')->duration_seconds->toBe(30);
+        expect(exportedTasks()->sole())->outcome->toBe('completed')->duration_seconds->toBe(30)->resident_messages->toBe(4);
     });
 
     it('is not the task done before any request is shown', function () {
