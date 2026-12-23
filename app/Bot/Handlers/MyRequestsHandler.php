@@ -65,14 +65,17 @@ class MyRequestsHandler implements StateHandler
     /** Longest text accepted by "Adicionar informação". */
     public const MAX_INFO_LENGTH = 1000;
 
-    private const OCCURRENCE_ACTIONS = ['Adicionar informação', 'Voltar para a lista'];
+    /** Not just "Encerrar": it could be read as closing the occurrence. */
+    private const DONE = 'Encerrar consulta';
+
+    private const OCCURRENCE_ACTIONS = ['Adicionar informação', 'Voltar para a lista', self::DONE];
 
     private const OCCURRENCE_ALIASES = [
         0 => ['adicionar', 'informacao', 'info'],
         1 => ['lista'],
     ];
 
-    private const RESERVATION_ACTIONS = ['Cancelar reserva', 'Voltar para a lista'];
+    private const RESERVATION_ACTIONS = ['Cancelar reserva', 'Voltar para a lista', self::DONE];
 
     private const RESERVATION_ALIASES = [
         0 => ['cancelar'],
@@ -232,7 +235,8 @@ class MyRequestsHandler implements StateHandler
 
     /**
      * The request with what can be done with it. With nothing to do, the
-     * task is over.
+     * task is over. Seeing the status is the goal of the task (#99): from
+     * here on, leaving it is not giving up (see BotConversation::close).
      */
     private function show(BotConversation $conversation, Occurrence|Reservation $request, BotContext $context): Transition
     {
@@ -265,7 +269,8 @@ class MyRequestsHandler implements StateHandler
         }
 
         return Transition::reply($text."\n\n".Options::render('O que deseja fazer?', $actions))
-            ->to(BotState::MY_REQUESTS_ITEM, $data);
+            ->to(BotState::MY_REQUESTS_ITEM, $data)
+            ->goalReached();
     }
 
     /** The chosen request again, after "voltar". */
@@ -289,7 +294,7 @@ class MyRequestsHandler implements StateHandler
         if ($request instanceof Occurrence) {
             // Here "cancelar" means what it means anywhere else: back to the menu.
             if ($input->normalized() === 'cancelar') {
-                return Transition::reply(Messages::CANCELLED, Messages::menu($conversation))
+                return Transition::reply(...Messages::leaving($conversation))->then(Messages::menu($conversation))
                     ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
             }
 
@@ -299,7 +304,8 @@ class MyRequestsHandler implements StateHandler
                     : Transition::reply("*Adicionar informação – {$request->protocol}*\nEscreva o que quer acrescentar. Fica registrado na ocorrência e o síndico vê no painel.")
                         ->to(BotState::MY_REQUESTS_INFO, $conversation->data),
                 1 => $this->list($conversation, $context),
-                default => Transition::reply('Responda *1* para adicionar informação ou *2* para voltar à lista.')->invalid(),
+                2 => $this->done(),
+                default => Transition::reply('Responda *1* para adicionar informação, *2* para voltar à lista ou *3* para encerrar a consulta.')->invalid(),
             };
         }
 
@@ -309,8 +315,19 @@ class MyRequestsHandler implements StateHandler
                 .Options::render('Confirma o cancelamento?', self::CANCEL_OPTIONS),
             )->to(BotState::MY_REQUESTS_CANCEL, $conversation->data),
             1 => $this->list($conversation, $context),
-            default => Transition::reply('Responda *1* para cancelar a reserva ou *2* para voltar à lista.')->invalid(),
+            2 => $this->done(),
+            default => Transition::reply('Responda *1* para cancelar a reserva, *2* para voltar à lista ou *3* para encerrar a consulta.')->invalid(),
         };
+    }
+
+    /**
+     * Leaving, like "menu": the status shown before makes the task
+     * completed, measured the same way however the resident leaves.
+     */
+    private function done(): Transition
+    {
+        return Transition::reply(Messages::ANYTHING_ELSE)
+            ->end(ConversationOutcome::CANCELLED, continueIn: BotState::ANYTHING_ELSE);
     }
 
     /**

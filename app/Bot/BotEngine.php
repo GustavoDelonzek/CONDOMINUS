@@ -17,6 +17,7 @@ use App\Models\BotConversation;
 use App\Models\Membership;
 use App\Models\Unit;
 use App\Services\Announcements\AnnouncementConfirmation;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -282,7 +283,7 @@ class BotEngine
             return Transition::reply(Messages::menu($conversation))->to(BotState::MENU, []);
         }
 
-        return Transition::reply(Messages::CANCELLED, Messages::menu($conversation))
+        return Transition::reply(...Messages::leaving($conversation))->then(Messages::menu($conversation))
             ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
     }
 
@@ -310,7 +311,7 @@ class BotEngine
             return Transition::reply(SyndicMessageHandler::PROMPT)->to(BotState::SYNDIC_MESSAGE, []);
         }
 
-        return Transition::reply(Messages::CANCELLED, SyndicMessageHandler::PROMPT)
+        return Transition::reply(...Messages::leaving($conversation))->then(SyndicMessageHandler::PROMPT)
             ->end(ConversationOutcome::HANDOFF, continueIn: BotState::SYNDIC_MESSAGE, continueFlow: BotFlow::HANDOFF);
     }
 
@@ -325,7 +326,10 @@ class BotEngine
             $conversation->data = $transition->data;
         }
         if ($transition->flow) {
-            $conversation->flow = $transition->flow;
+            $conversation->startFlow($transition->flow);
+        }
+        if ($transition->goalReached) {
+            $conversation->goal_reached_at = CarbonImmutable::now();
         }
         if ($transition->unitId) {
             $conversation->unit_id = $transition->unitId;

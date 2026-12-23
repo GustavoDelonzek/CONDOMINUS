@@ -310,7 +310,7 @@ describe('adding information to an occurrence', function () {
         moradorOccurrence();
         moradorSays('oi', '3', '1');
 
-        expect(moradorSays('cancelar')[0])->toBe(Messages::CANCELLED);
+        expect(moradorSays('cancelar'))->toBe([Messages::MENU]);
     });
 });
 

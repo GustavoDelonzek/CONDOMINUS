@@ -45,6 +45,8 @@ class BotConversation extends Model
         'data' => '{}',
         'message_count' => 0,
         'invalid_input_count' => 0,
+        'flow_message_offset' => 0,
+        'flow_invalid_offset' => 0,
     ];
 
     protected function casts(): array
@@ -54,6 +56,8 @@ class BotConversation extends Model
             'flow' => BotFlow::class,
             'outcome' => ConversationOutcome::class,
             'started_at' => 'immutable_datetime',
+            'flow_started_at' => 'immutable_datetime',
+            'goal_reached_at' => 'immutable_datetime',
             'last_activity_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'ended_at' => 'immutable_datetime',
@@ -65,6 +69,10 @@ class BotConversation extends Model
         static::creating(function (self $conversation) {
             $now = CarbonImmutable::now();
             $conversation->started_at ??= $now;
+            // Opened already in a task ("síndico" in the middle of another).
+            if ($conversation->flow !== null) {
+                $conversation->flow_started_at ??= $conversation->started_at;
+            }
             $conversation->last_activity_at ??= $now;
             $conversation->expires_at ??= $now->addMinutes(self::TIMEOUT_MINUTES);
         });
@@ -112,6 +120,21 @@ class BotConversation extends Model
     }
 
     /**
+     * The message just counted chose the task: its time and messages are
+     * measured from here (#98), not from the menu, the onboarding or the
+     * end of the previous task, when this conversation was opened.
+     */
+    public function startFlow(BotFlow $flow): void
+    {
+        if ($this->flow === null) {
+            $this->flow_started_at = CarbonImmutable::now();
+            $this->flow_message_offset = max(0, $this->message_count - 1);
+            $this->flow_invalid_offset = $this->invalid_input_count;
+        }
+        $this->flow = $flow;
+    }
+
+    /**
      * Answers collected so far in the flow. Always a JSON object in the
      * database, also when empty: json_encode([]) would write an array.
      */
@@ -132,6 +155,10 @@ class BotConversation extends Model
      * noticed, so its duration is not inflated; and only if it is still
      * idle in the database, so a sweep holding a stale copy cannot close
      * one the resident has just written to.
+     *
+     * Leaving a task whose goal was reached (the status of a request was
+     * shown, #99) is not giving up: whatever way the resident left, it was
+     * completed, at the moment the goal was reached.
      */
     public function close(ConversationOutcome $outcome): bool
     {
@@ -141,15 +168,24 @@ class BotConversation extends Model
 
         $now = CarbonImmutable::now();
         $abandoned = $outcome === ConversationOutcome::ABANDONED;
+        $done = $this->goal_reached_at !== null && in_array($outcome, [
+            ConversationOutcome::CANCELLED,
+            ConversationOutcome::ABANDONED,
+            ConversationOutcome::HANDOFF,
+        ], true);
 
-        $this->outcome = $outcome;
-        $this->ended_at = $abandoned ? $this->expires_at : $now;
+        $this->outcome = $done ? ConversationOutcome::COMPLETED : $outcome;
+        $this->ended_at = match (true) {
+            $done => $this->goal_reached_at,
+            $abandoned => $this->expires_at,
+            default => $now,
+        };
         $this->updated_at = $now;
 
         $attributes = $this->getDirty();
         $query = static::query()->whereKey($this->getKey())->whereNull('ended_at');
         if ($abandoned) {
-            $attributes['ended_at'] = DB::raw('expires_at');
+            $attributes['ended_at'] = DB::raw($done ? 'goal_reached_at' : 'expires_at');
             $query->where('expires_at', '<=', $now);
         }
 
