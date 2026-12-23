@@ -123,6 +123,14 @@ services:
       - "127.0.0.1:8080:8080"
     env_file:
       - .env.evolution
+    # Ao conectar um chip, não copiar o histórico, os contatos e as conversas do
+    # aparelho (#97): a imagem liga essas opções por padrão. Vence o .env.evolution.
+    environment:
+      DATABASE_SAVE_DATA_HISTORIC: "false"
+      DATABASE_SAVE_DATA_CONTACTS: "false"
+      DATABASE_SAVE_DATA_CHATS: "false"
+      # Só mensagens novas: a foto da ocorrência é baixada pelo id da mensagem (#11).
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "true"
     volumes:
       - evolution_instances:/evolution/instances
     networks:

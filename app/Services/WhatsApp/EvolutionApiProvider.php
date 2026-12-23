@@ -236,6 +236,9 @@ class EvolutionApiProvider implements WhatsAppProviderInterface
             'instanceName' => $instance,
             'qrcode' => true,
             'integration' => 'WHATSAPP-BAILEYS',
+            // The bot answers people only, and needs nothing from before (#97).
+            'groupsIgnore' => true,
+            'syncFullHistory' => false,
         ]);
 
         return $response->json() ?? [];
