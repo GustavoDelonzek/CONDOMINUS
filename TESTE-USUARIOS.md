@@ -336,6 +336,26 @@ scripts/db-restore.sh backup/condominus_….dump         # pede confirmação; -
       ```
 
       Os arquivos ficam em `storage/app/private/exports`.
+
+      Como ler as medidas (#98, #99):
+
+      | Coluna | O que mede |
+      |---|---|
+      | `started_at` | momento em que a tarefa foi escolhida (no menu ou com *síndico*) |
+      | `duration_seconds` | da escolha até o fim da tarefa; no abandono, inclui os 30 min de espera |
+      | `active_seconds` | da escolha até a última mensagem da tarefa |
+      | `resident_messages`, `invalid_inputs` | mensagens e erros a partir da escolha, inclusive ela |
+      | `seconds_before_task` | da abertura da conversa até a escolha: menu, primeiro acesso ou pausa desde a tarefa anterior |
+
+      Em "Meus pedidos", ver o status já conta como `completed`, e o tempo e as
+      mensagens vão até ele aparecer. Só seguem adiante quando o participante
+      conclui outra ação (informação adicionada, reserva cancelada) ou ela é
+      recusada; começar uma e desistir não conta.
+      Se *síndico* for digitado no meio de uma tarefa, essa mensagem conta na
+      tarefa deixada, não na nova. Em `rating` (a pergunta parte do bot), o tempo
+      até a primeira resposta está em `seconds_before_task`.
+      Tarefas feitas antes desta medição saem com as medidas em branco e ficam
+      fora das médias.
 - [ ] `scripts/db-backup.sh depois-PXX` e cópia dos dumps e exports para fora
       da máquina.
 - [ ] Anotar problemas observados (falhas do bot, travamentos) para a lista de

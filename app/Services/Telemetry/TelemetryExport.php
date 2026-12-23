@@ -28,6 +28,16 @@ use Illuminate\Support\Str;
  * file as task "menu" and left out of the per-task file. The answers to
  * an announcement of the syndic (#17) are in neither.
  *
+ * A task is measured from the message that chose it (#98), which is its
+ * first message: started_at, duration_seconds (to the end), active_seconds
+ * (to the last message), resident_messages and invalid_inputs leave out
+ * what came before. seconds_before_task is that time before: since the
+ * conversation opened, often at the end of the previous task. All of them
+ * but started_at are blank in tasks older than this measure, and blank
+ * values are left out of the means and sums. Looking at a request in
+ * "Meus pedidos" is completed when its status is shown, and ends there, in
+ * time and counts, unless another action is concluded after it (#99).
+ *
  * The "conversation" and "attempt" numbers are relative to the export:
  * they count only the conversations inside the filters (--from, --to,
  * --labelled), so the same conversation may get other numbers in an
@@ -38,7 +48,7 @@ class TelemetryExport
     public const CONVERSATION_COLUMNS = [
         'participant', 'session_label', 'conversation', 'task', 'attempt',
         'started_at', 'ended_at', 'outcome', 'resident_messages', 'invalid_inputs',
-        'duration_seconds', 'active_seconds',
+        'duration_seconds', 'active_seconds', 'seconds_before_task',
     ];
 
     public const TASK_COLUMNS = [
@@ -49,6 +59,8 @@ class TelemetryExport
     ];
 
     private const MENU = 'menu';
+
+    private const START = 'coalesce(flow_started_at, started_at)';
 
     private string $salt;
 
@@ -130,9 +142,9 @@ class TelemetryExport
         $conversations = $this->scope($condominiumId, $from, $to)
             ->whereNotNull('ended_at')
             ->with('condominium:id,timezone')
-            ->orderBy('started_at')
+            ->orderByRaw(self::START)
             ->orderBy('id')
-            ->get(['id', 'condominium_id', 'user_id', 'flow', 'outcome', 'message_count', 'invalid_input_count', 'started_at', 'last_activity_at', 'ended_at']);
+            ->get(['id', 'condominium_id', 'user_id', 'flow', 'outcome', 'message_count', 'invalid_input_count', 'flow_message_offset', 'flow_invalid_offset', 'goal_message_count', 'goal_invalid_count', 'started_at', 'flow_started_at', 'last_activity_at', 'ended_at']);
 
         $attempts = [];
         $number = 0;
@@ -145,19 +157,24 @@ class TelemetryExport
                 $attempts[$key][$task] = ($attempts[$key][$task] ?? 0) + 1;
                 $timezone = $c->condominium?->timezone ?? 'America/Sao_Paulo';
 
+                $start = $c->flow_started_at ?? $c->started_at;
+                $measured = $c->flow === null || $c->flow_started_at !== null;
+                $duration = $this->seconds($start, $c->ended_at);
+
                 return [
                     'participant' => $this->pseudonym($key),
                     'session_label' => $labels->get($key, ''),
                     'conversation' => ++$number,
                     'task' => $task,
                     'attempt' => $attempts[$key][$task],
-                    'started_at' => $c->started_at->setTimezone($timezone)->toIso8601String(),
+                    'started_at' => $start->setTimezone($timezone)->toIso8601String(),
                     'ended_at' => $c->ended_at->setTimezone($timezone)->toIso8601String(),
                     'outcome' => $c->outcome->value,
-                    'resident_messages' => $c->message_count,
-                    'invalid_inputs' => $c->invalid_input_count,
-                    'duration_seconds' => $this->seconds($c->started_at, $c->ended_at),
-                    'active_seconds' => $this->seconds($c->started_at, $c->last_activity_at),
+                    'resident_messages' => $measured ? ($c->goal_message_count ?? $c->message_count) - $c->flow_message_offset : '',
+                    'invalid_inputs' => $measured ? ($c->goal_invalid_count ?? $c->invalid_input_count) - $c->flow_invalid_offset : '',
+                    'duration_seconds' => $measured ? $duration : '',
+                    'active_seconds' => $measured ? min($duration, $this->seconds($start, $c->last_activity_at)) : '',
+                    'seconds_before_task' => $c->flow_started_at ? $this->seconds($c->started_at, $c->flow_started_at) : '',
                 ];
             })
             ->values();
@@ -178,6 +195,7 @@ class TelemetryExport
                 $first = $group->first();
                 $attempts = $group->count();
                 $completed = $group->where('outcome', ConversationOutcome::COMPLETED->value);
+                $measured = $group->where('duration_seconds', '!==', '');
 
                 $row = [
                     'participant' => $first['participant'],
@@ -191,10 +209,10 @@ class TelemetryExport
 
                 return $row + [
                     'success_rate' => number_format($completed->count() / $attempts, 2, '.', ''),
-                    'resident_messages' => $group->sum('resident_messages'),
-                    'invalid_inputs' => $group->sum('invalid_inputs'),
-                    'duration_seconds_mean' => (int) round($group->avg('duration_seconds')),
-                    'completed_duration_seconds_mean' => $completed->isEmpty() ? '' : (int) round($completed->avg('duration_seconds')),
+                    'resident_messages' => $measured->isEmpty() ? '' : $measured->sum('resident_messages'),
+                    'invalid_inputs' => $measured->isEmpty() ? '' : $measured->sum('invalid_inputs'),
+                    'duration_seconds_mean' => $this->meanDuration($measured),
+                    'completed_duration_seconds_mean' => $this->meanDuration($measured->where('outcome', ConversationOutcome::COMPLETED->value)),
                 ];
             })
             ->sortBy([['session_label', 'asc'], ['participant', 'asc'], ['task', 'asc']])
@@ -202,7 +220,7 @@ class TelemetryExport
     }
 
     /**
-     * Conversations started in [from, to] in the condominium (all when null).
+     * Conversations (their task, if any) started in [from, to] in the condominium (all when null).
      * The bounds go in UTC: the query binding drops the offset, so a moment
      * in the condominium's zone would be read as UTC.
      */
@@ -212,8 +230,8 @@ class TelemetryExport
             // The answer to an announcement (#17) is not a task nor time in the menu.
             ->where('state', '!=', BotState::ANNOUNCEMENT->value)
             ->when($condominiumId, fn ($q) => $q->where('condominium_id', $condominiumId))
-            ->when($from, fn ($q) => $q->where('started_at', '>=', $from->utc()))
-            ->when($to, fn ($q) => $q->where('started_at', '<=', $to->utc()));
+            ->when($from, fn ($q) => $q->whereRaw(self::START.' >= ?', [$from->utc()]))
+            ->when($to, fn ($q) => $q->whereRaw(self::START.' <= ?', [$to->utc()]));
     }
 
     private function key(string $condominiumId, string $userId): string
@@ -224,6 +242,12 @@ class TelemetryExport
     private function pseudonym(string $key): string
     {
         return 'u_'.substr(hash_hmac('sha256', $key, $this->salt), 0, 12);
+    }
+
+    /** @param Collection<int, array<string, int|string>> $rows */
+    private function meanDuration(Collection $rows): int|string
+    {
+        return $rows->isEmpty() ? '' : (int) round($rows->avg('duration_seconds'));
     }
 
     private function seconds(CarbonImmutable $from, CarbonImmutable $to): int

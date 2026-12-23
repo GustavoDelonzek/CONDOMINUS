@@ -7,7 +7,7 @@ namespace App\Bot;
  */
 enum ConversationOutcome: string
 {
-    /** The task was done: occurrence or reservation registered, protocol answered. */
+    /** The task was done: occurrence or reservation registered, status of a request shown. */
     case COMPLETED = 'completed';
 
     /** A rule refused the task, e.g. the monthly reservation limit. */

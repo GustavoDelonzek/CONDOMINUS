@@ -282,7 +282,7 @@ class BotEngine
             return Transition::reply(Messages::menu($conversation))->to(BotState::MENU, []);
         }
 
-        return Transition::reply(Messages::CANCELLED, Messages::menu($conversation))
+        return Transition::reply(...Messages::leaving($conversation))->then(Messages::menu($conversation))
             ->end(ConversationOutcome::CANCELLED, continueIn: BotState::MENU);
     }
 
@@ -310,7 +310,7 @@ class BotEngine
             return Transition::reply(SyndicMessageHandler::PROMPT)->to(BotState::SYNDIC_MESSAGE, []);
         }
 
-        return Transition::reply(Messages::CANCELLED, SyndicMessageHandler::PROMPT)
+        return Transition::reply(...Messages::leaving($conversation))->then(SyndicMessageHandler::PROMPT)
             ->end(ConversationOutcome::HANDOFF, continueIn: BotState::SYNDIC_MESSAGE, continueFlow: BotFlow::HANDOFF);
     }
 
@@ -325,7 +325,10 @@ class BotEngine
             $conversation->data = $transition->data;
         }
         if ($transition->flow) {
-            $conversation->flow = $transition->flow;
+            $conversation->startFlow($transition->flow);
+        }
+        if ($transition->goalReached) {
+            $conversation->reachGoal();
         }
         if ($transition->unitId) {
             $conversation->unit_id = $transition->unitId;

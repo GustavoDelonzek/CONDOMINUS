@@ -40,6 +40,9 @@ final class Transition
      */
     public bool $letGo = false;
 
+    /** What the resident came for was delivered, even if the task goes on (#99). */
+    public bool $goalReached = false;
+
     /** The message did not fit the step (#48: invalid_input_count). */
     public bool $invalid = false;
 
@@ -114,6 +117,14 @@ final class Transition
         $transition->letGo = true;
 
         return $transition;
+    }
+
+    /** See $goalReached. */
+    public function goalReached(): self
+    {
+        $this->goalReached = true;
+
+        return $this;
     }
 
     public function invalid(): self

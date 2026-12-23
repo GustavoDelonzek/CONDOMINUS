@@ -193,7 +193,7 @@ it('shows the status in Portuguese', function () {
     ]);
 
     expect(caioSays('sim', '3', 'OC-1')[2])->toContain('Status: Em andamento')
-        ->and(caioSays('menu', '3', 'RS-1')[3])->toContain('Status: Aguardando aprovação');
+        ->and(caioSays('menu', '3', 'RS-1')[2])->toContain('Status: Aguardando aprovação');
 });
 
 describe('options by name (#30)', function () {

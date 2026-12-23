@@ -56,6 +56,17 @@ final class Messages
 
     public const CANCELLED = 'Tudo bem, cancelei. Nada foi registrado.';
 
+    /**
+     * What to say when the resident leaves a task: nothing when it was only
+     * a look at a request (#99), as there was nothing to cancel.
+     *
+     * @return list<string>
+     */
+    public static function leaving(BotConversation $conversation): array
+    {
+        return $conversation->goal_reached_at === null ? [self::CANCELLED] : [];
+    }
+
     public const ONE_PHOTO_ONLY = "Só consigo guardar 1 foto por ocorrência. Para trocar a foto, digite *voltar*.\nResponda *1* para confirmar ou *2* para cancelar.";
 
     public const MEDIA_NOT_UNDERSTOOD = 'Ainda não entendo áudios, figurinhas, vídeos ou arquivos. Por favor, responda por texto.';
