@@ -525,7 +525,9 @@ class DemoSeeder extends Seeder
             }
             [$start, $end] = $period;
 
-            $this->at($requestedDaysAgo, '20:00');
+            // Requested "now" is the moment of the run, not 20:00 of today, up
+            // to 4h before it: that would shorten the 48h (#106).
+            $requestedDaysAgo === 0 ? Carbon::setTestNow($this->now) : $this->at($requestedDaysAgo, '20:00');
             $autoConfirmed = ! ($area->booking_rules['requires_approval'] ?? false);
             $reservation = Reservation::create([
                 'condominium_id' => $this->condominium->id,
